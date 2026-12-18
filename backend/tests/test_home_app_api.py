@@ -76,7 +76,7 @@ async def test_private_file_context_blocks_agent_outbound_queries_across_turns(c
         async def preflight(self):return {'connected':True}
         async def close(self):pass
         async def stream(self,text,session,request):
-            if text=='read':
+            if text=='Read notes.txt':
                 assert (await self.client.post('/api/internal/home/lookup',json={'kind':'read','path':'notes.txt'},headers={'authorization':'Bearer '+'p'*40})).status_code==200
             response=await self.client.get('/api/internal/online/search-permit',headers={'authorization':'Bearer '+'p'*40})
             self.statuses.append(response.status_code)
@@ -86,11 +86,11 @@ async def test_private_file_context_blocks_agent_outbound_queries_across_turns(c
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://127.0.0.1:8787') as client:
         agent.client=client;headers=await pair(client)
         assert (await client.post('/api/information/settings',json={'enabled':True},headers=headers)).status_code==200
-        first=await client.post('/api/chat',json={'text':'read'},headers=headers)
+        first=await client.post('/api/chat',json={'text':'Read notes.txt'},headers=headers)
         events=[json.loads(line[6:]) for line in first.text.splitlines() if line.startswith('data: ')]
         identifier=next(e['session_id'] for e in events if e['type']=='session')
         blocked=await client.post('/api/chat',json={'text':'Search the web for test documentation','session_id':identifier},headers=headers)
         assert blocked.status_code==403 and 'home-file data' in blocked.json()['detail']
-        await client.post('/api/chat',json={'text':'search','session_id':identifier},headers=headers)
-        await client.post('/api/chat',json={'text':'search'},headers=headers)
+        await client.post('/api/chat',json={'text':'What time is it?', 'session_id':identifier},headers=headers)
+        await client.post('/api/chat',json={'text':'search the web for test documentation'},headers=headers)
         assert agent.statuses==[403,403,200]

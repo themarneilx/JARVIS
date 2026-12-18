@@ -2,6 +2,8 @@ import json,re
 
 
 def home_request(text):
+    if re.match(r'\s*(?:jarvis[, ]+)?(?:please )?(?:explain|describe|write|translate|how (?:do i|can i|to))\b', text, re.I):
+        return False
     if re.search(r'\b(?:user|memory|soul)\.md\b',text,re.I):return False
     if re.search(r'\b(web|internet|online)\b',text,re.I) and not re.search(r'\bmy (?:files|folders|home)\b',text,re.I):return False
     scope=re.search(r'\b(?:my|our|this|the) (?:files?|folders?|directories|directory|filesystem|file system|home)\b|\b(home directory|downloads|documents|pictures)\b|[\w/-]+\.(?:md|txt|json|py|tsx?|ya?ml)\b',text,re.I)

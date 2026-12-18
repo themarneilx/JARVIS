@@ -7,6 +7,8 @@ def launch_request(text):
 
 
 def terminal_request(text):
+    if not re.match(r'\s*(?:hey )?(?:jarvis[, ]+)?(?:please )?(?:(?:can|could|would) you )?(?:please )?(?:open|launch|run|execute|start)\b',text,re.I):
+        return False
     return bool(re.search(r'\b(?:run|execute)\b',text,re.I) and (re.search(r'\b(?:kitty|terminal|fastfetch)\b',text,re.I) or re.match(r'\s*(?:jarvis[, ]+)?(?:please )?(?:(?:can|could) you )?(?:run|execute)\s+',text,re.I)))
 
 

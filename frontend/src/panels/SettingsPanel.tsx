@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { post } from "../services/api";
 import type { MonitorView, Preferences, Status } from "../services/types";
 import { ModelPanel } from "./ModelPanel";
+import { ProviderAccounts } from "./ProviderAccounts";
 import { SpeechDeviceControls } from "./SpeechDeviceControls";
 import { LocationSettings } from './LocationSettings';
 import { DesktopSettings } from './DesktopSettings';
@@ -78,6 +79,7 @@ export function SettingsPanel({
       </div>
       <div className="detail-grid settings-grid">
         <ModelPanel changed={modelChanged} fail={fail} busy={modelBusy} />
+        <ProviderAccounts />
         <LocationSettings changed={refresh} />
         <DesktopSettings changed={refresh} />
         <section className="panel">

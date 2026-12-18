@@ -141,3 +141,69 @@ async def test_unsafe_agent_unavailable(client, auth):
 async def test_non_ascii_pairing_input_is_rejected_cleanly(client):
     response=await client.post('/api/auth/login',json={'token':'é'*40},headers={'origin':'http://127.0.0.1:8787'})
     assert response.status_code==401
+
+
+async def test_account_setup_is_loopback_only_and_accepts_no_keys(client, auth, monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+    monkeypatch.setattr('app.runtime.discover_runtime', lambda *args, **kwargs: SimpleNamespace(source='/test/hermes', python='/test/python'))
+    monkeypatch.setattr('app.provider_accounts.os.access', lambda *args: True)
+    monkeypatch.setattr('app.main.execute_desktop', lambda command: calls.append(command) or {'ok': True})
+    path = '/api/accounts'
+    body = {'provider': 'openai-codex', 'action': 'connect'}
+    assert (await client.post(path, json=body)).status_code == 403
+    for extra in ({'provider':'custom'}, {'action':'chat'}, {'key':'secret'}, {'arguments':['--api-key']}):
+        response = await client.post(path, json={**body, **extra}, headers=auth)
+        assert response.status_code == 422 and 'secret' not in response.text
+    assert calls == []
+    for provider in ('openai-codex', 'openai-api', 'anthropic'):
+        response = await client.post(path, headers=auth, json={**body, 'provider':provider})
+        assert response.json() == {'status':'terminal_opened'}
+        assert calls[-1][0] == '/usr/bin/kitty'
+        assert calls[-1][-2:] == [provider, 'connect']
+        assert calls[-1][-6].endswith('/scripts/provider-account.py')
+
+
+async def test_no_account_access_from_lan(tmp_path):
+    origin = 'https://192.168.40.25:8787'
+    settings = Settings(state_dir=tmp_path, login_token='l'*40, lan_mode=True, lan_host='192.168.40.25')
+    async with AsyncClient(transport=ASGITransport(app=create_app(settings)), base_url=origin) as client:
+        login = await client.post('/api/auth/login', json={'token': 'l'*40}, headers={'Origin': origin})
+        headers = {'Origin': origin, 'X-CSRF-Token': login.json()['csrf']}
+        assert (await client.get('/api/accounts')).status_code == 403
+        assert (await client.post('/api/accounts', headers=headers, json={'provider':'anthropic','action':'connect'})).status_code == 403
+
+
+async def test_account_status_only_reads_a_private_isolated_store(tmp_path):
+    from app.provider_accounts import account_home, saved_accounts
+    import json
+    home = account_home(tmp_path, 'openai-api')
+    home.mkdir(mode=0o700, parents=True)
+    store = home / 'auth.json'
+    store.write_text(json.dumps({'credential_pool': {'openai-api': [
+        {'label':'Jarvis', 'auth_type':'api_key', 'access_token':'secret'}]}}))
+    store.chmod(0o600)
+    assert saved_accounts(tmp_path) == {'openai-api':True,'anthropic':False,'openai-codex':False}
+    store.chmod(0o644)
+    with pytest.raises(ValueError):
+        saved_accounts(tmp_path)
+    store.rename(home/'other.json')
+    store.symlink_to(home/'other.json')
+    with pytest.raises(ValueError):
+        saved_accounts(tmp_path)
+
+
+async def test_non_action_chat_cannot_submit_native_proposals(tmp_path):
+    class Agent:
+        async def preflight(self): return {'connected':True}
+        async def stream(self, text, session, request):
+            for path in ('home/lookup','memory/proposals','actions','applications/propose','terminal/propose','shortcuts/proposals'):
+                r = await client.post('/api/internal/'+path, json={}, headers={'Authorization':'Bearer '+'p'*40})
+                assert r.status_code == 403
+            yield {'type':'done'}
+    origin = 'http://127.0.0.1:8787'
+    app = create_app(Settings(state_dir=tmp_path, login_token='l'*40, plugin_token='p'*40), hermes=Agent())
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=origin) as client:
+        login = await client.post('/api/auth/login', json={'token': 'l'*40}, headers={'Origin': origin})
+        headers = {'Origin': origin, 'X-CSRF-Token': login.json()['csrf']}
+        assert (await client.post('/api/chat', headers=headers, json={'text':'17 times 23'})).status_code == 200

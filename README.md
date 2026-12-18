@@ -97,6 +97,22 @@ if the computer's LAN address changes often.
 
 The core's waveform and frequency bars use real Web Audio analyser samples. Core brightness and size also follow measured amplitude. Silence does not generate invented speech pulses. Reduced motion, capped graphics presets, hidden-tab pausing and a 2D WebGL fallback are supported.
 
+### Set up OpenAI or Claude accounts
+
+Open **Settings → Provider accounts** on the Jarvis PC in loopback mode.
+Account setup is optional. All model inference stays on Ollama, even in Web mode.
+
+- For **OpenAI Codex**, click **Sign in**. In Kitty, Hermes displays a device code and the OpenAI address where you enter it. Follow the instructions there.
+- For **OpenAI API** or **Claude**, click **Add key**. Paste your own OpenAI or Anthropic API key into the masked Kitty prompt. Keep credentials out of chat and the project `.env`.
+- Click **Refresh accounts** after Kitty confirms completion. **Saved locally** means a credential exists. Jarvis does not send a test prompt, check billing, or validate the key with a provider.
+- To forget a credential, click **Remove**, type `REMOVE` in Kitty and refresh. Revoke a key or grant at the provider separately if needed.
+
+The account store is separate from both the main Hermes profile and the Jarvis chat profile. Account controls are unavailable in LAN mode.
+
+### Getting better answers from a small local model
+
+Ordinary questions start without tools. Ask explicitly for a reading, such as “How hot is my GPU?”, to use local diagnostics. “How do I run fastfetch in a terminal?” asks for instructions. “Run fastfetch” requests a saved command under the existing approval policy. Jarvis checks simple two-number arithmetic locally. For a short identification question, ask “Who is …?” and ask for detail explicitly when needed. A small model can still invent facts. Use **Web** to check a public question against sources and read the links.
+
 ### Update Hermes from Jarvis
 
 On the Jarvis PC, open **Settings → Connections → Update Hermes**. Kitty displays

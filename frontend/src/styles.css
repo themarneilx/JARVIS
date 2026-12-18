@@ -1986,3 +1986,22 @@ dialog.permission-dialog::backdrop {
   .information-search select { flex-basis: 100%; width: 100%; }
   .information-search input { flex-basis: 50%; }
 }
+
+.provider-accounts p { font-size: 13px; line-height: 1.6; }
+.provider-accounts .muted, .provider-row small { color: #9db6c3; }
+.provider-accounts [role="status"] { color: var(--cyan); }
+.provider-accounts button { min-height: 44px; border-color: #517886; font-size: 13px; }
+.provider-row + .muted { margin-top: 14px; }
+.provider-accounts { scroll-margin-bottom: 90px; }
+.provider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+}
+.provider-row strong { font-size: 14px; font-weight: 500; }
+.provider-row small { display: block; margin-top: 5px; font-size: 12px; }
+.provider-row button { min-width: 88px; }

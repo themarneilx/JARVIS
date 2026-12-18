@@ -62,7 +62,37 @@ try{
  await page.getByRole('button',{name:'System',exact:true}).click()
  await page.getByRole('heading',{name:'System & operations'}).waitFor()
  const system=await page.getByText('BACKEND MEMORY',{exact:true}).isVisible()
+ // Exercise the controls without opening a real sign-in or modifying saved accounts.
+ const accountRequests=[]
+ const saved={'openai-codex':false,'openai-api':false,anthropic:false}
+ await page.route('**/api/accounts',async route=>{
+  if(route.request().method()==='GET')return route.fulfill({json:saved})
+  const body=route.request().postDataJSON()
+  accountRequests.push(body)
+  saved[body.provider]=body.action==='connect'
+  await route.fulfill({json:{status:'terminal_opened'}})
+ })
  await page.getByRole('button',{name:'Settings',exact:true}).click()
+ const accounts=page.locator('.provider-accounts')
+ for(const [name,provider] of [['OpenAI Codex','openai-codex'],['OpenAI API','openai-api'],['Claude','anthropic']]){
+  for(const [label,action] of [['Connect','connect'],['Remove','remove']]){
+   await accounts.getByRole('button',{name:label+' '+name,exact:true}).click()
+   await accounts.getByRole('status').waitFor()
+   if(JSON.stringify(accountRequests.at(-1))!==JSON.stringify({provider,action}))throw new Error('Unexpected provider request')
+   await accounts.getByRole('button',{name:'Refresh accounts'}).click()
+   await accounts.getByRole('status').waitFor({state:'hidden'})
+  }
+ }
+ await page.setViewportSize({width:390,height:844})
+ if(await accounts.evaluate(el=>{
+  const box=el.getBoundingClientRect()
+  return box.left<0||box.right>innerWidth||[...el.querySelectorAll('*')].some(child=>{
+   const r=child.getBoundingClientRect()
+   return r.left<box.left||r.right>box.right
+  })
+ }))throw new Error('Account settings overflow')
+ await page.setViewportSize({width:1512,height:982})
+
  await page.getByText('Reduce motion',{exact:true}).check()
  await page.getByRole('button',{name:'Command center',exact:true}).click()
  await page.getByText('REDUCED MOTION',{exact:false}).waitFor()
@@ -86,7 +116,7 @@ try{
  await page.keyboard.up('Space')
  await page.getByLabel('Local pairing token',{exact:true}).waitFor()
  const captureStopped=await page.evaluate(()=>window.__qaStream.getTracks().every(track=>track.readyState==='ended'))
- const result={title:await page.title(),canvas,coreNameVisible,simulatedWebGLFallback,systemPanel:system,agentFailure:failure,agentAnswer,historyRestored,states,consoleErrors:errors,consoleMessages,mobileOverflow:overflow,resourceSample,cpuTemperatureText,renderingEnvironment:'Headless Chrome; physical RTX frame rate not measured',simulatedMicrophone:{textUsableAfterDenied,captureStoppedOnLock:captureStopped,hardwareVerified:false},screenshots:['/tmp/jarvis-desktop.png','/tmp/jarvis-mobile.png']}
+ const result={simulatedAccountRequests:accountRequests.length,title:await page.title(),canvas,coreNameVisible,simulatedWebGLFallback,systemPanel:system,agentFailure:failure,agentAnswer,historyRestored,states,consoleErrors:errors,consoleMessages,mobileOverflow:overflow,resourceSample,cpuTemperatureText,renderingEnvironment:'Headless Chrome; physical RTX frame rate not measured',simulatedMicrophone:{textUsableAfterDenied,captureStoppedOnLock:captureStopped,hardwareVerified:false},screenshots:['/tmp/jarvis-desktop.png','/tmp/jarvis-mobile.png']}
  await writeFile('.runtime/browser-check.json',JSON.stringify(result,null,2))
  console.log(JSON.stringify(result,null,2))
  if(errors.length||overflow||!canvas||!coreNameVisible||!simulatedWebGLFallback||!captureStopped||!textUsableAfterDenied)process.exitCode=1

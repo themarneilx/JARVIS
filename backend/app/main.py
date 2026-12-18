@@ -12,6 +12,8 @@ from typing import Literal
 import anyio
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
@@ -20,8 +22,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from .config import Settings, ROOT
 from .permissions import ActionPolicy, ApprovalStore, execute as execute_desktop
 from .hermes_maintenance import update_command
+from .provider_accounts import account_command, saved_accounts
 from .telemetry import Telemetry
-from .hermes import HermesClient, HermesError,chat_online_kinds
+from .hermes import HermesClient, HermesError,chat_online_kinds,turn_tools
 from .memory import MemoryManager
 from .audio import LocalSTT, JarvisTTS, validate_audio, speech_phrases
 from .monitoring import Monitoring
@@ -39,6 +42,26 @@ from .shortcut_delivery import ShortcutRunner
 from .shortcut_api import shortcut_routes, validate_shortcut_actions
 
 
+INTERNAL_TOOLS = {
+    '/api/internal/home/lookup': 'jarvis_home_files',
+    '/api/internal/telemetry': 'jarvis_telemetry',
+    '/api/internal/processes': 'jarvis_processes',
+    '/api/internal/journal': 'jarvis_journal',
+    '/api/internal/memory': 'jarvis_memory_read',
+    '/api/internal/shortcuts': 'jarvis_shortcuts',
+    '/api/internal/applications': 'jarvis_applications',
+    '/api/internal/terminal/commands': 'jarvis_terminal_commands',
+    '/api/internal/online/lookup': 'jarvis_online',
+    '/api/internal/online/search-permit': 'jarvis_online',
+    '/api/internal/online/wiki-fallback': 'jarvis_online',
+    '/api/internal/memory/proposals': 'jarvis_memory_propose',
+    '/api/internal/shortcuts/proposals': 'jarvis_shortcuts',
+    '/api/internal/applications/propose': 'jarvis_launch_application',
+    '/api/internal/terminal/propose': 'jarvis_run_terminal',
+    '/api/internal/actions': 'jarvis_propose_action',
+}
+
+
 class StrictModel(BaseModel):
     model_config=ConfigDict(extra='forbid')
 
@@ -50,6 +73,11 @@ class Chat(StrictModel):
     session_id: str | None = None
     request_id: uuid.UUID = Field(default_factory=uuid.uuid4)
     answer_mode: Literal['auto', 'local', 'web'] = 'auto'
+
+class ProviderAccount(StrictModel):
+    provider: Literal['openai-codex', 'openai-api', 'anthropic']
+    action: Literal['connect', 'remove']
+
 
 class OpenHermesUpdater(StrictModel):
     pass
@@ -201,10 +229,9 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
         if any(state['answer_mode'] == 'local' for state in active.values()):
             raise HTTPException(403, 'This chat turn is in Local mode. Choose Web or Auto for internet lookups.')
         for state in active.values():
-            if state['answer_mode'] == 'web':
-                if state['cancel'].is_set() or kind not in state['online_kinds']:
-                    raise HTTPException(403, 'This chat turn does not authorize that internet lookup.')
-                return state.get('search_query')
+            if state['cancel'].is_set() or kind not in state['online_kinds']:
+                raise HTTPException(403, 'This chat turn does not authorize that internet lookup.')
+            return state.get('search_query')
 
     def note_private_context():
         with sqlite3.connect(conversation_db) as db:
@@ -293,6 +320,9 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
             if request.url.path.startswith('/api/internal/'):
                 if not token_matches(request.headers.get('authorization',''),'Bearer '+settings.plugin_token):
                     return JSONResponse({'detail':'Plugin authentication required'},401)
+                required = INTERNAL_TOOLS.get(request.url.path)
+                if required and any(required not in state['tools'] for state in active.values()):
+                    return JSONResponse({'detail':'This turn does not request that operation.'},403)
             elif request.url.path not in ('/api/auth/login','/api/health'):
                 sid=hashlib.sha256(request.cookies.get('jarvis_session','').encode()).hexdigest()
                 session=sessions.get(sid)
@@ -307,6 +337,12 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
         response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; media-src 'self' blob:; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'"
         response.headers['Permissions-Policy']='camera=(), geolocation=(), microphone=(self)'
         return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(request, exc):
+        if request.url.path == '/api/accounts':
+            return JSONResponse({'detail': 'Choose a supported provider and account action.'}, 422)
+        return await request_validation_exception_handler(request, exc)
 
     @app.exception_handler(ValueError)
     async def validation_error(request,exc):
@@ -363,6 +399,25 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
 
     def local_maintenance(request: Request):
         return not settings.lan_mode and request.client is not None and request.client.host in ('127.0.0.1', '::1')
+
+    @app.get('/api/accounts')
+    async def accounts(request: Request):
+        if not local_maintenance(request):
+            raise HTTPException(403, 'Manage accounts on the Jarvis PC using localhost.')
+        return saved_accounts(settings.state_dir)
+
+    @app.post('/api/accounts')
+    async def edit_account(body: ProviderAccount, request: Request):
+        if not local_maintenance(request):
+            raise HTTPException(403, 'Manage accounts on the Jarvis PC using localhost.')
+        saved = saved_accounts(settings.state_dir)[body.provider]
+        if saved != (body.action == 'remove'):
+            raise HTTPException(409, 'Account status changed. Refresh accounts and try again.')
+        command = account_command(ROOT, settings, body.provider, body.action)
+        result = await asyncio.to_thread(execute_desktop, command)
+        if not result['ok']:
+            raise HTTPException(503, 'Could not open Kitty. Check your local desktop session.')
+        return {'status': 'terminal_opened'}
 
     @app.post('/api/maintenance/hermes-update')
     async def open_hermes_updater(body: OpenHermesUpdater, request: Request):
@@ -562,7 +617,7 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
             with sqlite3.connect(conversation_db) as db:
                 private_context=bool(db.execute('SELECT 1 FROM private_sessions WHERE id=?',(identifier,)).fetchone())
             state={'run_id':None,'cancel':cancellation,'closed':asyncio.Event(),'stop_confirmed':False,'private_context':private_context,'native_turn':None,'prompt_hash':hashlib.sha256(body.text.strip().encode()).hexdigest()}
-            state.update(answer_mode=body.answer_mode, online_kinds=online)
+            state.update(answer_mode=body.answer_mode, online_kinds=online, tools=turn_tools(body.text, body.answer_mode))
             if body.answer_mode == 'web' and online == {'search'}:
                 state['search_query'] = redact(body.text.strip())[:500]
             active[identifier]=state
@@ -670,7 +725,10 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
     @app.post('/api/actions')
     @app.post('/api/internal/actions')
     async def propose_action(body:Action,request:Request):
-        if body.kind=='launch':return await request_desktop('launch',body.target,request)
+        if body.kind=='launch':
+            if request.url.path.startswith('/api/internal/'):
+                raise HTTPException(403, 'Use the installed application catalog for launch requests.')
+            return await request_desktop('launch',body.target,request)
         if body.kind=='terminal':raise ValueError('Use a saved command from the terminal catalog')
         return await asyncio.to_thread(approvals.propose,body.kind,body.target,body.effect)
 

@@ -87,6 +87,8 @@ def test_general_questions_are_not_live_diagnostics(prompt):
 @pytest.mark.parametrize('prompt', [
     'Check the system.', 'How is my laptop doing?', 'Why is my laptop slow?',
     'What is my system status?', 'What is the status of my computer?',
+    'Tell me about my CPU usage.', 'How hot is my GPU?', 'How much RAM do I have?',
+    'What is the temperature of my CPU?', 'What is my battery at?',
     'What is my CPU temperature?', 'GPU temperature?', 'How much RAM am I using?',
     'Show me which apps are open.', 'Check CPU and GPU',
     'What are the CPU and GPU temperatures?',
@@ -191,4 +193,104 @@ def test_incomplete_stream_is_error(tmp_path):
         try:
             with pytest.raises(HermesError): [r async for r in client.stream('hi','session-test','req-test')]
         finally:await client.close()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('question', [
+    'Tell me about the Windows operating system.', 'What is time dilation?',
+    'What is a stock?', 'How do I run fastfetch in a terminal?',
+    '17 times 23', 'and what was his role at Pixar?', 'tell me about RAM',
+    'What is the difference between weather and climate?', 'How does a battery work?',
+    'Is my idea for a short story interesting?', 'Compare stock and bond markets.',
+    'What is the weather like on Mars?', 'Explain how to search for files in my home directory.',
+])
+def test_ordinary_turns_offer_no_desktop_or_internet_tools(question):
+    from app.hermes import turn_tools, chat_online_kinds
+    assert not chat_online_kinds(question)
+    assert not turn_tools(question)
+
+
+@pytest.mark.parametrize(('question','names'), [
+    ('What time is it?', {'jarvis_online'}),
+    ('What is the weather in Cebu?', {'jarvis_online'}),
+    ('Open Firefox', {'jarvis_applications','jarvis_launch_application'}),
+    ('Run fastfetch', {'jarvis_terminal_commands','jarvis_run_terminal'}),
+    ('Remember that I prefer brief replies', {'jarvis_memory_read','jarvis_memory_propose'}),
+    ('Set an alarm for 7am', {'jarvis_shortcuts'}),
+    ('List my home directory', {'jarvis_home_files'}),
+    ('Switch to workspace 4', {'jarvis_propose_action'}),
+    ('Show the logs for my service', {'jarvis_journal'}),
+    ('Check CPU usage and running processes', {'jarvis_processes','jarvis_telemetry'}),
+])
+def test_tools_are_scoped_to_the_request(question, names):
+    from app.hermes import turn_tools
+    assert turn_tools(question) == names
+
+
+@pytest.mark.parametrize(('prompt', 'answer'), [
+    ('17 times 23', '391'), ('What is 7.5 × 2?', '15'), ('calculate -3 minus 5', '-8'),
+    ('1 divided by 3', '1/3'), ('1 / 0', 'undefined'), ('How much is 1.2 + 3.45?', '4.65'),
+    ('23*19', '437'), ('What is 8 - 3?', '5'),
+    ('Explain why 1+2=3', None), ('2000-01-01', None), ('2**32', None),
+    ('2*3 and open Kitty', None), ('2+__import__("os")', None),
+])
+def test_exact_arithmetic_is_limited_to_a_single_expression(prompt, answer):
+    from app.conversation_style import arithmetic_reply
+    reply = arithmetic_reply(prompt)
+    if answer is None:
+        assert reply is None
+    else:
+        assert answer in reply
+
+
+def test_arithmetic_uses_the_same_checked_result_in_chat_and_history(tmp_path):
+    def handler(request):
+        if request.method == 'GET':
+            return httpx.Response(200, json={'data':[
+                {'role':'user','content':'17 times 23'}, {'role':'assistant','content':'511.'}]})
+        assert '391' in json.loads(request.content)['messages'][0]['content']
+        return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"511."},"finish_reason":"stop"}]}\n\n')
+
+    async def run():
+        agent = HermesClient(Settings(state_dir=tmp_path), httpx.MockTransport(handler))
+        try:
+            events = [event async for event in agent.stream('17 times 23', 'session', 'request')]
+            answer = next(event['text'] for event in events if event['type']=='delta')
+            assert '391' in answer and answer == (await agent.history('session'))[-1]['text']
+        finally:
+            await agent.close()
+    asyncio.run(run())
+
+
+def test_short_identification_respects_names_and_detail_requests():
+    from app.conversation_style import concise_identification
+    reply = 'Dr. Jane Doe founded Example Inc. She later became a pilot.'
+    assert concise_identification('Who is Jane Doe?', reply) == 'Dr. Jane Doe founded Example Inc.'
+    assert concise_identification('Who is Jane Doe? Give details.', reply) == reply
+    assert concise_identification('Who is Jane Doe and what did she do?', reply) == reply
+    assert concise_identification('Describe Jane Doe.', reply) == reply
+
+
+def test_tool_markup_never_reaches_general_answer_or_history(tmp_path):
+    question = 'How do I use the terminal?'
+    bad = '<tool_call>\n<function=jarvis_search>\n<parameter=query>\nexample'
+    def handler(request):
+        if request.method == 'GET':
+            return httpx.Response(200, json={'data':[{'role':'user','content':question},
+                                                      {'role':'assistant','content':bad}]})
+        chunks = ['<tool', '_call>', '\n', bad]
+        data = ''.join('data: '+json.dumps({'choices':[{'delta':{'content':chunk}}]})+'\n\n' for chunk in chunks)
+        return httpx.Response(200, text=data+'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n')
+
+    async def run():
+        agent = HermesClient(Settings(state_dir=tmp_path), httpx.MockTransport(handler))
+        events = []
+        try:
+            with pytest.raises(HermesError, match='tool syntax'):
+                async for event in agent.stream(question, 'session', 'request'):
+                    events.append(event)
+            assert not any(event['type']=='delta' for event in events)
+            assert '<tool_call>' not in (await agent.history('session'))[-1]['text']
+        finally:
+            await agent.close()
     asyncio.run(run())

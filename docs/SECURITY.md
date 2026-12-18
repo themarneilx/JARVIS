@@ -146,6 +146,22 @@ The dedicated Hermes profile must explicitly select only jarvis_desktop and no_m
 
 Launcher validation rejects global HERMES_HOME redirects and symlinked profile identity/configuration/memory. The supervisor prints the local pairing token in the foreground launch unless --no-token is supplied; the optional systemd example suppresses it and browser opening. Process shutdown checks a recorded PID's exact runtime module and workspace. Preflight requires an explicitly configured local 64K model default and refuses remote-model metadata. The Ollama metadata client is separate from the authenticated Hermes client, preventing upstream bearer reuse.
 
+Provider setup requires a paired loopback browser. Only provider and action
+enums are accepted. The CSRF-protected POST opens a fixed Kitty runner that
+invokes Hermes CLI auth with an isolated HOME, HERMES_HOME and working directory
+per provider under `JARVIS_STATE_DIR/provider-accounts/`. No chat credentials
+are forwarded. The browser only gets saved-state booleans. API keys are entered
+in the terminal. OpenAI device login contacts OpenAI for authorization. Claude
+uses an Anthropic API key. The native credential files are private to the OS
+account, not encrypted by Jarvis. Removing a saved credential requires typing
+`REMOVE` locally and does not revoke provider-side access. No provider account
+can be selected for inference or used as a fallback.
+
+During an active web turn, the backend checks plugin routes against the tools
+selected for the user's current request, even if model-side filtering fails.
+This narrows the available operations. It does not replace target validation,
+native turn binding, private-session restrictions or proposal approval.
+
 Hermes maintenance opens a fixed Kitty command from a paired loopback browser
 with valid CSRF. The terminal displays `hermes update --plan` and requires a
 local `UPDATE` confirmation. The official updater operates on the account's

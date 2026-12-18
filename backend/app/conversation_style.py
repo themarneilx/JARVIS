@@ -1,4 +1,6 @@
 import re
+from decimal import Decimal, localcontext
+from fractions import Fraction
 
 
 def simple_intent(text):
@@ -33,3 +35,49 @@ def simple_reply(intent,entries=()):
                 names.add(name)
     if len(names)==1:return f'Your name is {names.pop()}, sir.'
     return 'What would you like me to call you, sir?'
+
+
+def arithmetic_reply(text):
+    """Verify only a whole, two-operand calculation, never code or a subexpression."""
+    if len(text) > 128:
+        return None
+    prompt = ' '.join(text.casefold().replace('’', "'").split()).rstrip('?! .')
+    number = r'([+-]?[0-9]{1,12}(?:\.[0-9]{1,8})?)'
+    match = re.fullmatch(
+        r"(?:jarvis[, ]+)?(?:what is |what's |how much is |calculate )?"
+        + number + r'\s*([+*/×÷x-]|plus|minus|times|multiplied by|divided by)\s*' + number, prompt)
+    if not match:
+        return None
+    left, op, right = match.groups()
+    a, b = Fraction(left), Fraction(right)
+    if op in ('plus', '+'):
+        value = a + b
+    elif op in ('minus', '-'):
+        value = a - b
+    elif op in ('times', 'multiplied by', '*', '×', 'x'):
+        value = a * b
+    elif b:
+        value = a / b
+    else:
+        return 'Division by zero is undefined.'
+    with localcontext() as context:
+        context.prec = 64
+        decimal = Decimal(value.numerator) / Decimal(value.denominator)
+        result = format(decimal, 'f') if Fraction(decimal) == value else str(value)
+    return result + '.'
+
+
+def identification_question(text):
+    prompt = text.casefold().strip().rstrip('?.!')
+    return bool(re.fullmatch(r"(?:jarvis[, ]+)?who (?:is|was) [\w'-]+(?: [\w'-]+){0,4}", prompt)
+                and not re.search(r'\b(?:and|why|how|what|details?|explain|describe|compare|list)\b', prompt))
+
+
+def concise_identification(text, reply):
+    if not identification_question(text) or any(c in reply for c in '[]*\x60'):
+        return reply
+    for end in re.finditer(r'[.!?](?=\s+[A-Z])', reply):
+        sentence = reply[:end.end()]
+        if len(sentence.split()) >= 5 and not re.search(r'\b(?:Dr|Mr|Mrs|Ms|Prof|[A-Z])\.$', sentence):
+            return sentence
+    return reply
