@@ -42,7 +42,7 @@ export function SettingsPanel({
     setUpdateMessage("");
     try {
       await post("/maintenance/hermes-update", {});
-      setUpdateMessage("Review the plan in Kitty. Type UPDATE there to continue.");
+      setUpdateMessage("Review the plan in Kitty. Type UPDATE to continue or press Enter to cancel.");
     } catch (error) {
       fail(error instanceof Error ? error.message : "Could not open the Hermes updater.");
     } finally {
@@ -73,10 +73,31 @@ export function SettingsPanel({
         <div className="small-label">PERSONAL CONFIGURATION</div>
         <h1>Settings</h1>
         <p>
-          Voice, graphics, and explicitly authorized monitoring. Preferences
-          stay in this browser; the AI brain and speech device are shared locally.
+          Voice and graphics preferences stay in this browser. The model and speech device are shared across sessions.
         </p>
       </div>
+      <section className="panel hermes-maintenance" aria-labelledby="hermes-heading">
+        <div>
+          <h2 id="hermes-heading">
+            Hermes Agent {status?.hermes_update?.version && <code>{status.hermes_update.version}</code>}
+          </h2>
+          <p className="muted" id="hermes-update-scope">
+            {status?.hermes_update?.available
+              ? "Jarvis and your regular Hermes profile share this installation. Confirming in Kitty stops Jarvis and may restart the Hermes gateway."
+              : status?.hermes_update?.message ?? "Checking the Hermes installation…"}
+          </p>
+          <p role="status">
+            {updateMessage || (modelBusy && status?.hermes_update?.available
+              ? "Finish the current request or audio session to update Hermes."
+              : "")}
+          </p>
+        </div>
+        <button type="button" className="primary" aria-describedby="hermes-update-scope"
+          disabled={modelBusy || updateBusy || !status?.hermes_update?.available}
+          onClick={() => void openHermesUpdater()}>
+          {updateBusy ? "Opening Kitty…" : "Update Hermes"}
+        </button>
+      </section>
       <div className="detail-grid settings-grid">
         <ModelPanel changed={modelChanged} fail={fail} busy={modelBusy} />
         <ProviderAccounts />
@@ -296,17 +317,6 @@ export function SettingsPanel({
                 : "Checkout unavailable"}
             </dd>
           </dl>
-          <p className="muted" id="hermes-update-scope">
-            {status?.hermes_update?.available
-              ? `Hermes ${status.hermes_update.version} is shared with your regular Hermes profile. Review and confirm the update in Kitty.`
-              : status?.hermes_update?.message ?? "Checking the Hermes installation…"}
-          </p>
-          <button type="button" aria-describedby="hermes-update-scope"
-            disabled={modelBusy || updateBusy || !status?.hermes_update?.available}
-            onClick={() => void openHermesUpdater()}>
-            {updateBusy ? "Opening Kitty…" : "Update Hermes"}
-          </button>
-          {updateMessage ? <p className="muted" role="status">{updateMessage}</p> : null}
         </section>
         <section className="panel">
           <div className="panel-title">

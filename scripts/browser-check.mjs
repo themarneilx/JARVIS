@@ -72,7 +72,29 @@ try{
   saved[body.provider]=body.action==='connect'
   await route.fulfill({json:{status:'terminal_opened'}})
  })
+ // Never launch the shared installation's updater from automated browser checks.
+ const updateRequests=[]
+ await page.route('**/api/maintenance/hermes-update',async route=>{
+  updateRequests.push([route.request().method(),route.request().postDataJSON()])
+  await route.fulfill({json:{status:'terminal_opened'}})
+ })
  await page.getByRole('button',{name:'Settings',exact:true}).click()
+ const maintenance=page.getByRole('region',{name:/Hermes Agent/i})
+ const update=maintenance.getByRole('button',{name:'Update Hermes',exact:true})
+ await update.waitFor()
+ const updateInView=()=>update.evaluate(el=>{
+  const box=el.getBoundingClientRect()
+  return box.top>=0&&box.bottom<=innerHeight&&box.left>=0&&box.right<=innerWidth
+ })
+ if(!await updateInView())throw new Error('Hermes updater is outside initial Settings viewport')
+ if(await update.isEnabled()){
+  await update.click()
+  await maintenance.getByRole('status').filter({hasText:'Type UPDATE'}).waitFor()
+  if(JSON.stringify(updateRequests)!==JSON.stringify([['POST',{}]]))throw new Error('Unexpected Hermes maintenance request')
+ }else if(!await maintenance.locator('#hermes-update-scope').innerText())throw new Error('Missing updater availability message')
+ await page.setViewportSize({width:390,height:844})
+ if(!await updateInView())throw new Error('Hermes updater is outside mobile Settings viewport')
+ await page.setViewportSize({width:1512,height:982})
  const accounts=page.locator('.provider-accounts')
  for(const [name,provider] of [['OpenAI Codex','openai-codex'],['OpenAI API','openai-api'],['Claude','anthropic']]){
   for(const [label,action] of [['Connect','connect'],['Remove','remove']]){
@@ -117,6 +139,7 @@ try{
  await page.getByLabel('Local pairing token',{exact:true}).waitFor()
  const captureStopped=await page.evaluate(()=>window.__qaStream.getTracks().every(track=>track.readyState==='ended'))
  const result={simulatedAccountRequests:accountRequests.length,title:await page.title(),canvas,coreNameVisible,simulatedWebGLFallback,systemPanel:system,agentFailure:failure,agentAnswer,historyRestored,states,consoleErrors:errors,consoleMessages,mobileOverflow:overflow,resourceSample,cpuTemperatureText,renderingEnvironment:'Headless Chrome; physical RTX frame rate not measured',simulatedMicrophone:{textUsableAfterDenied,captureStoppedOnLock:captureStopped,hardwareVerified:false},screenshots:['/tmp/jarvis-desktop.png','/tmp/jarvis-mobile.png']}
+ result.simulatedHermesUpdateRequests=updateRequests.length
  await writeFile('.runtime/browser-check.json',JSON.stringify(result,null,2))
  console.log(JSON.stringify(result,null,2))
  if(errors.length||overflow||!canvas||!coreNameVisible||!simulatedWebGLFallback||!captureStopped||!textUsableAfterDenied)process.exitCode=1

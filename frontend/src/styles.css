@@ -1972,6 +1972,23 @@ dialog.permission-dialog::backdrop {
 
 .app-shell:not(.immersive) .core-column { align-self: start; }
 .chat-panel > .messages { min-height: 0; }
+.hermes-maintenance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.hermes-maintenance code {
+  margin-left: 6px;
+  color: #82d2da;
+  letter-spacing: normal;
+}
+.hermes-maintenance p { margin: 8px 0 0; }
+.hermes-maintenance p:empty { margin: 0; }
+.hermes-maintenance button { flex-shrink: 0; font-size: 13px; }
+@media (max-width: 660px) {
+  .hermes-maintenance { flex-direction: column; align-items: stretch; }
+}
 .settings-grid { display: block; column-count: 2; column-gap: 24px; }
 .settings-grid > .panel { break-inside: avoid; display: inline-block; width: 100%; vertical-align: top; margin: 0 0 24px; }
 .settings-grid code, .settings-grid dd { overflow-wrap: anywhere; }

@@ -115,9 +115,12 @@ Ordinary questions start without tools. Ask explicitly for a reading, such as �
 
 ### Update Hermes from Jarvis
 
-On the Jarvis PC, open **Settings → Connections → Update Hermes**. Kitty displays
-Hermes's update plan. Type `UPDATE` there to stop Jarvis and run the official
-updater. When it finishes, the terminal offers to start Jarvis again. The update
+On the Jarvis PC, launch with `npm start` and open **Settings → Hermes Agent**
+at the top of the page. The version shown is the installed version. Click
+**Update Hermes** to review the plan in Kitty. Press Enter to cancel or type
+`UPDATE` to stop Jarvis and run the official updater. This control is disabled
+in LAN mode and during active requests. When the update finishes, the terminal
+offers to start Jarvis again. The update
 changes the Hermes installation used by both Jarvis and the regular Hermes
 profile. Hermes can restart its own gateway services. Jarvis keeps its separate
 profile, and the launcher checks compatibility when it starts again.
