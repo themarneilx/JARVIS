@@ -210,12 +210,14 @@ export default function JarvisCore({
   quality,
   reducedMotion,
   immersive = false,
+  cloud = false,
   active = true,
 }: {
   phase: Phase;
   quality: Quality;
   reducedMotion: boolean;
   immersive?: boolean;
+  cloud?: boolean;
   active?: boolean;
 }) {
   const [visible, setVisible] = useState(!document.hidden),
@@ -236,7 +238,7 @@ export default function JarvisCore({
       <div className="scene-coordinate top-left">
         REASONING INTERFACE
         <br />
-        <span>LOCAL COMPUTE / PRIVATE CHANNEL</span>
+        <span>{cloud ? "HERMES / CLOUD CHAT" : "LOCAL COMPUTE / PRIVATE CHANNEL"}</span>
       </div>
       {supported && !lost ? (
         <RenderBoundary>
@@ -298,7 +300,7 @@ export default function JarvisCore({
       <div className="scene-coordinate bottom-right">
         {phase.replace("_", " ").toUpperCase()}
         <br />
-        <span>INFERENCE: LOCAL</span>
+        <span>{cloud ? "CLOUD INFERENCE" : "INFERENCE: LOCAL"}</span>
       </div>
     </div>
   );

@@ -1,0 +1,136 @@
+"""Provider transport is simulated. These tests never use real account credentials."""
+import json
+import uuid
+
+import pytest
+from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
+
+from app import cloud
+from app.config import Settings
+from app.main import create_app
+
+ORIGIN = 'http://127.0.0.1:8787'
+PROMPT = {'provider': 'openai-api', 'model': 'gpt-6.2-sol', 'text': 'Introduce yourself.'}
+
+
+def test_filter_and_bound_context():
+    ids = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'gpt-6.2-sol',
+           'gpt-5.4-mini', 'gpt-image-1', 'gpt-4o-audio-preview', 'https://example.test', None]
+    assert cloud.chat_models('openai-api', ids) == ['gpt-6.2-sol', 'gpt-5.4-mini']
+    assert set(cloud.chat_models('anthropic', ids)) == set(ids[:3])
+    turns = [{'content': str(i)} for i in range(24)]
+    assert cloud.recent_history(turns) == turns[-12:]
+    turns[-4]['content'] = 'a' * 16000
+    assert cloud.recent_history(turns) == turns[-2:]
+
+
+@pytest.fixture
+def anyio_backend():
+    return 'asyncio'
+
+
+async def login(client, origin=ORIGIN):
+    reply = await client.post('/api/auth/login', headers={'origin': origin}, json={'token': 'l'*40})
+    return {'origin': origin, 'x-csrf-token': reply.json()['csrf']}
+
+
+@pytest.fixture
+async def web(tmp_path, monkeypatch):
+    calls = []
+    async def fake(settings, operation, provider, **kwargs):
+        calls.append((operation, provider, kwargs))
+        if operation == 'credential':
+            return {'key':'private-key', 'account':'test-account'}
+        if operation == 'catalog':
+            return ['gpt-6.2-sol', 'gpt-5.4-mini', 'claude-opus-5-5']
+        if kwargs['text'] == 'fail':
+            raise HTTPException(502, 'Provider unavailable')
+        return 'Test reply'
+    monkeypatch.setattr(cloud, 'worker', fake)
+    monkeypatch.setattr(cloud, 'saved_accounts', lambda _: {p:True for p in ['openai-api','openai-codex','anthropic']})
+    app = create_app(Settings(state_dir=tmp_path, login_token='l'*40))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=ORIGIN) as client:
+        yield client, calls
+
+
+@pytest.mark.anyio
+async def test_requires_account_model_csrf_and_session(web, monkeypatch):
+    client, calls = web
+    assert (await client.post('/api/cloud/chat', json=PROMPT)).status_code == 401
+    headers = await login(client)
+    assert (await client.post('/api/cloud/chat', json=PROMPT)).status_code == 403
+    assert (await client.post('/api/cloud/chat', headers=headers, json=PROMPT)).status_code == 409
+    for extra in [{'provider':'custom'}, {'model':'gpt-6.2-sol','history':[]}, {'base_url':'https://other.test'}, {'key':'secret'}]:
+        r = await client.post('/api/cloud/chat', headers=headers, json=PROMPT | extra)
+        assert r.status_code == 422 and 'secret' not in r.text
+    monkeypatch.setattr(cloud, 'saved_accounts', lambda _: {'openai-api':False})
+    r = await client.post('/api/cloud/models', headers=headers, json={'provider':'openai-api'})
+    assert r.status_code == 409 and not calls
+
+
+@pytest.mark.anyio
+async def test_private_thread_is_bound_to_browser_and_model(web):
+    client, calls = web
+    headers = await login(client)
+    async def ask(**updates):
+        return await client.post('/api/cloud/chat', headers=headers, json=PROMPT | updates)
+    r = await client.post('/api/cloud/models', headers=headers, json={'provider':'openai-api'})
+    assert r.json() == {'models':['gpt-6.2-sol', 'gpt-5.4-mini']}
+    assert (await ask(session_id=str(uuid.uuid4()))).status_code == 409
+    assert (await ask(model='gpt-unknown')).status_code == 409
+    assert (await ask(text='API key: sk-privatefixturecredential')).status_code == 400
+    assert [call[0] for call in calls] == ['credential','catalog']
+    result = await ask()
+    assert 'Test reply' in result.text and 'private-key' not in result.text
+    identifier = json.loads(result.text.splitlines()[0][6:])['session_id']
+    assert calls[-1][2]['history'] == []
+    assert (await ask(session_id=identifier, model='gpt-5.4-mini')).status_code == 409
+    assert (await ask(session_id=identifier, provider='openai-codex')).status_code == 409
+    assert (await client.get('/api/conversations/'+identifier)).status_code == 409
+    assert 'Test reply' in (await ask(session_id=identifier,text='Continue')).text
+    assert [m['role'] for m in calls[-1][2]['history']] == ['user','assistant']
+    assert 'Provider unavailable' in (await ask(text='fail')).text
+    assert 'Test reply' in (await ask()).text
+    assert calls[-1][2]['history'] == []
+    headers = await login(client)
+    assert (await ask(session_id=identifier)).status_code == 409
+
+
+@pytest.mark.anyio
+async def test_no_lan_cloud(tmp_path):
+    origin = 'https://192.168.40.25:8787'
+    app = create_app(Settings(state_dir=tmp_path, login_token='l'*40, lan_mode=True, lan_host='192.168.40.25'))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=origin) as client:
+        headers = await login(client, origin)
+        for path, body in [('models', {'provider':'openai-api'}), ('chat', PROMPT)]:
+            assert (await client.post('/api/cloud/'+path, json=body, headers=headers)).status_code == 403
+
+
+@pytest.mark.parametrize('failure', ['tools', 'endpoint', 'provider', 'model', 'authentication', 'key_echo'])
+def test_native_worker_rejects_route_drift_tool_access_and_error_output(monkeypatch, failure):
+    import sys
+    from types import SimpleNamespace
+    from app.cloud_worker import reply, BASES
+
+    def resolve(**kwargs):
+        return {'provider': 'anthropic' if failure == 'provider' else 'openai-api',
+                'base_url': BASES['openai-api'], 'api_mode': 'codex_responses'}
+
+    def build(**kwargs):
+        assert kwargs['enabled_toolsets'] == ['no_mcp'] and not kwargs['fallback_model']
+        assert kwargs['skip_memory'] and kwargs['skip_background_review'] and kwargs['skip_context_files']
+        def run(**turn):
+            assert failure in {'authentication', 'key_echo'}, 'Unsafe agent ran'
+            return {'failed': failure == 'authentication',
+                    'final_response': 'fixture-key' if failure == 'key_echo' else 'upstream error'}
+        return SimpleNamespace(provider=kwargs['provider'], valid_tool_names=set(),
+                               tools=['terminal'] if failure == 'tools' else [],
+                               model='other' if failure == 'model' else kwargs['model'],
+                               base_url='https://other.test' if failure == 'endpoint' else kwargs['base_url'],
+                               run_conversation=run)
+
+    monkeypatch.setitem(sys.modules, 'hermes_cli.runtime_provider', SimpleNamespace(resolve_runtime_provider=resolve))
+    monkeypatch.setitem(sys.modules, 'run_agent', SimpleNamespace(AIAgent=build))
+    with pytest.raises(ValueError):
+        reply('openai-api', 'fixture-key', PROMPT['model'], 'Hello', [])

@@ -28,7 +28,7 @@ def main(state, source, python, provider, action):
                 return
             args = ['remove', provider, 'Jarvis']
         elif action == 'connect' and not saved:
-            print(f'Jarvis account setup for {provider}. Chat will continue to use local Ollama.')
+            print(f'Jarvis account setup for {provider}. Connecting alone does not switch your model.')
             args = ['add', provider, '--type', PROVIDERS[provider], '--label', 'Jarvis']
         else:
             raise ValueError('Refresh the account list before continuing.')

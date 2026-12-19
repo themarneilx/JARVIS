@@ -30,6 +30,8 @@ export async function api<T = unknown>(
 }
 export const post = <T = unknown>(path: string, body: unknown) =>
   api<T>(path, { method: "POST", body: JSON.stringify(body) });
+export type CloudProvider = "openai-api" | "openai-codex" | "anthropic";
+export type CloudBrain = { provider: CloudProvider; model: string };
 export type StreamEvent = {
   type: string;
   text?: string;
@@ -47,15 +49,16 @@ export async function chat(
   signal: AbortSignal,
   onEvent: (event: StreamEvent) => void,
   answerMode: "auto" | "local" | "web" = "auto",
+  cloud: CloudBrain | null = null,
 ) {
-  const response = await fetch("/api/chat", {
+  const response = await fetch(cloud ? "/api/cloud/chat" : "/api/chat", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-CSRF-Token": csrf,
       "X-Memory-Epoch": String(epoch),
     },
-    body: JSON.stringify({
+    body: JSON.stringify(cloud ? { ...cloud, text, session_id: session } : {
       text,
       session_id: session,
       request_id: crypto.randomUUID(),

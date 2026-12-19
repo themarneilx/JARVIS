@@ -23,6 +23,7 @@ from .config import Settings, ROOT
 from .permissions import ActionPolicy, ApprovalStore, execute as execute_desktop
 from .hermes_maintenance import update_command
 from .provider_accounts import account_command, saved_accounts
+from .cloud import register_cloud
 from .telemetry import Telemetry
 from .hermes import HermesClient, HermesError,chat_online_kinds,turn_tools
 from .memory import MemoryManager
@@ -247,6 +248,9 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
         while True:
             await asyncio.sleep(10)
             tts.cleanup()
+            for owner, session in list(sessions.items()):
+                if session["expires"] < time.time():
+                    sessions.pop(owner, None)
             if monitoring.settings()['enabled']:
                 with suppress(Exception): monitoring.evaluate(await telemetry.sample())
 
@@ -340,6 +344,8 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
+        if request.url.path.startswith('/api/cloud/'):
+            return JSONResponse({'detail': 'Invalid cloud model or conversation request.'}, 422)
         if request.url.path == '/api/accounts':
             return JSONResponse({'detail': 'Choose a supported provider and account action.'}, 422)
         return await request_validation_exception_handler(request, exc)
@@ -399,6 +405,8 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
 
     def local_maintenance(request: Request):
         return not settings.lan_mode and request.client is not None and request.client.host in ('127.0.0.1', '::1')
+
+    register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy)
 
     @app.get('/api/accounts')
     async def accounts(request: Request):

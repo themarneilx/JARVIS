@@ -1,0 +1,4 @@
+# Optional overlay for the installed Hermes 0.22.6 Python environment.
+# Wheel hashes from its uv.lock. No changes to the shared Hermes installation.
+anthropic==0.125.0 --hash=sha256:3486013602eca76d8b12540764e53654f02cf4951110bca86cf06e67428a9f21
+docstring-parser==0.18.0 --hash=sha256:b3fcbed555c47d8479be0796ef7e19c2670d428d72e96da63f3a40122860374b

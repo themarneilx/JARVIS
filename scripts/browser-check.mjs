@@ -105,16 +105,59 @@ try{
    await accounts.getByRole('status').waitFor({state:'hidden'})
   }
  }
+ // Exercise cloud switching with intercepted catalogs and responses, never a paid API call.
+ const cloudRequests=[]
+ await page.route('**/api/cloud/**',async route=>{
+  const body=route.request().postDataJSON()
+  if(route.request().url().endsWith('/models')){
+   return route.fulfill({json:{models:body.provider==='anthropic'?['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5']:['gpt-6.2-sol','gpt-5.4-mini']}})
+  }
+  cloudRequests.push(body)
+  const events=[{type:'session',session_id:'cloud-fixture'},{type:'delta',text:'Simulated cloud reply'},{type:'done'}]
+  return route.fulfill({contentType:'text/event-stream',body:events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join('')})
+ })
+ saved['openai-api']=saved.anthropic=true
+ await accounts.getByRole('button',{name:'Refresh accounts'}).click()
+ await accounts.getByLabel('Cloud account').selectOption('openai-api')
+ await accounts.getByRole('button',{name:'Load models'}).click()
+ const modelSelect=accounts.getByLabel('Cloud model')
+ await modelSelect.waitFor()
+ if(await modelSelect.inputValue()!=='gpt-5.4-mini')throw new Error('Expected mini preselection')
+ const consent=accounts.getByRole('checkbox')
+ await consent.check()
+ await accounts.getByLabel('Cloud account').selectOption('anthropic')
+ await accounts.getByRole('button',{name:'Load models'}).click()
+ await modelSelect.selectOption('claude-sonnet-5-5')
+ const activate=accounts.getByRole('button',{name:'Start cloud chat'})
+ if(await activate.isEnabled())throw new Error('Switch retained prior consent')
+ await accounts.screenshot({path:'/tmp/jarvis-cloud-desktop.png'})
  await page.setViewportSize({width:390,height:844})
+ await accounts.locator('.cloud-picker').evaluate(el=>el.scrollIntoView({block:'center'}))
+ await accounts.locator('.cloud-picker').screenshot({path:'/tmp/jarvis-cloud-mobile.png'})
  if(await accounts.evaluate(el=>{
   const box=el.getBoundingClientRect()
   return box.left<0||box.right>innerWidth||[...el.querySelectorAll('*')].some(child=>{
    const r=child.getBoundingClientRect()
-   return r.left<box.left||r.right>box.right
+   return r.width>0 && (r.left<box.left||r.right>box.right)
   })
  }))throw new Error('Account settings overflow')
+ await consent.check()
+ await activate.click()
  await page.setViewportSize({width:1512,height:982})
-
+ await page.getByRole('button',{name:'Return to local'}).waitFor()
+ if(await page.locator('.message').count())throw new Error('Previous messages visible in cloud chat')
+ for(const text of ['Test question','Follow up']){
+  await page.getByRole('textbox',{name:'Your instruction',exact:true}).fill(text)
+  await page.getByRole('button',{name:'Send instruction'}).click()
+  await page.locator('.message.assistant').last().filter({hasText:'Simulated cloud reply'}).waitFor()
+ }
+ if(cloudRequests.length!==2||cloudRequests[0].session_id!==null||cloudRequests[1].session_id!=='cloud-fixture'
+    ||cloudRequests.some(req=>req.model!=='claude-sonnet-5-5'||req.provider!=='anthropic'||'history' in req)
+    ||await page.evaluate(()=>sessionStorage.getItem('jarvis.session')))throw new Error('Cloud isolation failure')
+ await page.getByRole('button',{name:'Return to local'}).click()
+ await page.getByRole('group',{name:'Answer mode'}).waitFor()
+ if(await page.locator('.message').count())throw new Error('Cloud chat survived return to local')
+ await page.getByRole('button',{name:'Settings',exact:true}).click()
  await page.getByText('Reduce motion',{exact:true}).check()
  await page.getByRole('button',{name:'Command center',exact:true}).click()
  await page.getByText('REDUCED MOTION',{exact:false}).waitFor()
@@ -139,6 +182,7 @@ try{
  await page.getByLabel('Local pairing token',{exact:true}).waitFor()
  const captureStopped=await page.evaluate(()=>window.__qaStream.getTracks().every(track=>track.readyState==='ended'))
  const result={simulatedAccountRequests:accountRequests.length,title:await page.title(),canvas,coreNameVisible,simulatedWebGLFallback,systemPanel:system,agentFailure:failure,agentAnswer,historyRestored,states,consoleErrors:errors,consoleMessages,mobileOverflow:overflow,resourceSample,cpuTemperatureText,renderingEnvironment:'Headless Chrome; physical RTX frame rate not measured',simulatedMicrophone:{textUsableAfterDenied,captureStoppedOnLock:captureStopped,hardwareVerified:false},screenshots:['/tmp/jarvis-desktop.png','/tmp/jarvis-mobile.png']}
+ result.simulatedCloudRequests=cloudRequests.length
  result.simulatedHermesUpdateRequests=updateRequests.length
  await writeFile('.runtime/browser-check.json',JSON.stringify(result,null,2))
  console.log(JSON.stringify(result,null,2))

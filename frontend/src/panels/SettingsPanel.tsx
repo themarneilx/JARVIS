@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { post } from "../services/api";
+import { post, type CloudBrain } from "../services/api";
 import type { MonitorView, Preferences, Status } from "../services/types";
 import { ModelPanel } from "./ModelPanel";
 import { ProviderAccounts } from "./ProviderAccounts";
@@ -15,6 +15,8 @@ export function SettingsPanel({
   fail,
   modelBusy,
   modelChanged,
+  cloud,
+  switchBrain,
   stopSpeech,
   speechBusy,
   testSpeech,
@@ -27,6 +29,8 @@ export function SettingsPanel({
   fail: (s: string) => void;
   modelBusy: boolean;
   modelChanged: () => void;
+  cloud: CloudBrain | null;
+  switchBrain: (next: CloudBrain | null) => void;
   stopSpeech: () => Promise<void>;
   speechBusy: boolean;
   testSpeech: () => void;
@@ -73,7 +77,7 @@ export function SettingsPanel({
         <div className="small-label">PERSONAL CONFIGURATION</div>
         <h1>Settings</h1>
         <p>
-          Voice and graphics preferences stay in this browser. The model and speech device are shared across sessions.
+          Voice and graphics preferences stay in this browser. Local model and speech device settings are shared. Cloud chat lasts until you reload or lock this tab.
         </p>
       </div>
       <section className="panel hermes-maintenance" aria-labelledby="hermes-heading">
@@ -99,8 +103,8 @@ export function SettingsPanel({
         </button>
       </section>
       <div className="detail-grid settings-grid">
-        <ModelPanel changed={modelChanged} fail={fail} busy={modelBusy} />
-        <ProviderAccounts />
+        <ModelPanel cloudActive={!!cloud} changed={modelChanged} fail={fail} busy={modelBusy} />
+        <ProviderAccounts cloud={cloud} switchBrain={switchBrain} disabled={modelBusy} />
         <LocationSettings changed={refresh} />
         <DesktopSettings changed={refresh} />
         <section className="panel">

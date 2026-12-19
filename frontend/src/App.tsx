@@ -15,7 +15,7 @@ import { SystemPanel, ApprovalPanel } from "./panels/SystemPanel";
 import { MemoryPanel } from "./panels/MemoryPanel";
 import { SettingsPanel } from "./panels/SettingsPanel";
 import { ShortcutsPanel } from "./panels/ShortcutsPanel";
-import { api, post, setCsrf, chat } from "./services/api";
+import { api, post, setCsrf, chat, type CloudBrain } from "./services/api";
 import type {
   Action,
   Message,
@@ -101,6 +101,7 @@ export default function App() {
   const [authenticated, setAuthenticated] = useState(false),
     [checking, setChecking] = useState(true),
     [tab, setTab] = useState("command");
+  const [cloud, setCloud] = useState<CloudBrain | null>(null);
   const [immersive, setImmersive] = useState(false);
   const [attention, setAttention] = useState(0);
   useEffect(() => {
@@ -417,6 +418,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (!authenticated || !session.current) return;
+    const loading = session.current;
     void api<{
       messages: {
         id: string;
@@ -427,6 +429,7 @@ export default function App() {
       epoch: number;
     }>(`/conversations/${session.current}`)
       .then((result) => {
+        if (session.current !== loading) return;
         epoch.current = result.epoch;
         setMessages(
           result.messages.map((m) => ({
@@ -441,6 +444,7 @@ export default function App() {
         );
       })
       .catch(() => {
+        if (session.current !== loading) return;
         session.current = null;
         sessionStorage.removeItem("jarvis.session");
       });
@@ -478,6 +482,18 @@ export default function App() {
     setNotice('');
     event("DONE");
     epoch.current = status?.memory_epoch ?? epoch.current;
+  }
+  function switchBrain(next: CloudBrain | null) {
+    if (busyRef.current) return;
+    wake.stop();
+    setWakeCycle(current => current + 1);
+    setAwaitingWakeCommand(false);
+    void voice.stopAll();
+    setInput("");
+    newSession();
+    setCloud(next);
+    setTab("command");
+    void refreshStatus();
   }
   function memoryChanged() {
     newSession();
@@ -525,7 +541,7 @@ export default function App() {
     setInput("");
     busyRef.current = true;
     setBusy(true);
-    setActivity("Hermes is preparing the local agent turn…");
+    setActivity(cloud ? "Hermes is contacting " + cloud.model + "…" : "Hermes is preparing the local agent turn…");
     event("SEND");
     const id = crypto.randomUUID();
     response.current = "";
@@ -545,7 +561,7 @@ export default function App() {
         (item) => {
           if (item.type === "session" && item.session_id) {
             session.current = item.session_id;
-            sessionStorage.setItem("jarvis.session", item.session_id);
+            if (!cloud) sessionStorage.setItem("jarvis.session", item.session_id);
             if (item.epoch != null) {
               epoch.current = item.epoch;
               sessionStorage.setItem("jarvis.memory_epoch", String(item.epoch));
@@ -581,6 +597,7 @@ export default function App() {
           }
         },
         preferences.answerMode,
+        cloud,
       );
       if (response.current && preferences.voice && preferences.autoSpeak)
         void voice.speak(response.current);
@@ -707,6 +724,8 @@ export default function App() {
     const stopping = voice.stopAll();
     if (busyRef.current) cancel();
     abort.current?.abort();
+    setCloud(null);
+    if (cloud) newSession();
     setAuthenticated(false);
     await stopping;
     await post("/auth/logout", {}).catch(() => {});
@@ -796,6 +815,12 @@ export default function App() {
             </span>
           </div>
         </header>
+        {cloud && <div className="interaction-status cloud-active">
+          <strong>Cloud · {cloud.model}</strong>
+          <span>Hermes sends messages and voice transcripts to {cloud.provider === "anthropic" ? "Anthropic" : "OpenAI"}.</span>
+          <button disabled={busy || voice.recording || voice.acquiring || phase === "transcribing"}
+            onClick={() => switchBrain(null)}>Return to local</button>
+        </div>}
         {preferences.wakeWord || preferences.microphoneMuted || !preferences.voice || reviews.length ? (
           <div className="interaction-status">
             {preferences.microphoneMuted ? <><span role="status">Jarvis microphone muted</span><button onClick={() => applyAudioCommand("microphone_unmute")}>Unmute Jarvis microphone</button></> : null}
@@ -871,7 +896,7 @@ export default function App() {
                 <h1>Your systems. In perspective.</h1>
               </div>
               <div className="connection-tag">
-                LOCAL-FIRST<span>ARCH / WAYLAND</span>
+                {cloud ? "CLOUD CHAT" : "LOCAL-FIRST"}<span>ARCH / WAYLAND</span>
               </div>
             </div>
             <div className="command-layout">
@@ -885,6 +910,7 @@ export default function App() {
                   }
                 >
                   <JarvisCore
+                    cloud={!!cloud}
                     phase={displayPhase}
                     immersive={immersive}
                     active={tab === "command"}
@@ -968,12 +994,13 @@ export default function App() {
                     AUDIO <b>CPU</b>
                   </span>
                   <span>
-                    MEMORY <b>HERMES</b>
+                    MEMORY <b>{cloud ? "OFF" : "HERMES"}</b>
                   </span>
                 </div>
               </section>
               <div id="conversation-drawer" className="conversation-drawer" hidden={immersive && !chatExpanded}>
               <ChatPanel
+                cloud={cloud}
                 timezone={status?.online?.timezone??'Asia/Manila'}
                 answerMode={preferences.answerMode}
                 changeAnswerMode={(answerMode) => setPreferences(current => ({ ...current, answerMode }))}
@@ -1047,6 +1074,8 @@ export default function App() {
         {tab === "shortcuts" ? <ShortcutsPanel events={shortcuts.events} refreshEvents={shortcuts.refresh} stopEvent={shortcuts.stop}/> : null}
         {tab === "settings" ? (
           <SettingsPanel
+            cloud={cloud}
+            switchBrain={switchBrain}
             preferences={preferences}
             change={(p) => {
               if (p.immersiveMicMode != null) { wake.stop(); voice.cancelRecording(); setAwaitingWakeCommand(false); setWakeCycle(value => value + 1); }
@@ -1065,16 +1094,11 @@ export default function App() {
               busy ||
               resolving ||
               voice.recording ||
-              voice.acquiring ||
+              voice.acquiring || phase === "transcribing" ||
               voice.synthesizing
               || shortcutActive || desktopPlaying
             }
-            modelChanged={() => {
-              wake.stop();
-              void voice.stopAll();
-              newSession();
-              void refreshStatus();
-            }}
+            modelChanged={() => switchBrain(null)}
             speechBusy={busy || resolving || shortcutActive || desktopPlaying || voice.recording || voice.acquiring || phase === "transcribing"}
             stopSpeech={async () => {
               wake.stop();
@@ -1096,6 +1120,7 @@ export default function App() {
       {immersive ? <>
         <div className="immersive-caption" aria-live="polite">
           <span>JARVIS</span>
+          {cloud && <small className="cloud-model">CLOUD · {cloud.model}</small>}
           <small>{immersiveCaption}</small>
         </div>
         <nav className="immersive-controls" aria-label="Immersive controls">

@@ -19,12 +19,14 @@ interface Catalog {
 
 export function ModelPanel({
   changed,
+  cloudActive,
   fail,
   busy,
 }: {
   changed: () => void;
   fail: (text: string) => void;
   busy: boolean;
+  cloudActive: boolean;
 }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null),
     [chosen, setChosen] = useState(""),
@@ -49,6 +51,7 @@ export function ModelPanel({
   const model = catalog?.models.find((item) => item.name === chosen);
   async function apply() {
     if (!model) return;
+    if (cloudActive && model.name === catalog?.selected_model) { changed(); return; }
     setWorking(true);
     try {
       let name = model.name;
@@ -73,7 +76,7 @@ export function ModelPanel({
         <span>HERMES / OLLAMA</span>
       </div>
       <p className="muted">
-        Active:{" "}
+        {cloudActive ? "Local selection" : "Active"}{" "}
         <code>{catalog?.selected_model || "Loading local inventory…"}</code>
       </p>
       {error ? (
@@ -123,7 +126,7 @@ export function ModelPanel({
             busy ||
             !model ||
             (!model.ready && !model.can_prepare) ||
-            catalog?.selected_model === chosen
+            (!cloudActive && catalog?.selected_model === chosen)
           }
         >
           {working
