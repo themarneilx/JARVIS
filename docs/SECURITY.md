@@ -165,10 +165,22 @@ provider receives it. There is no local-to-cloud or provider-to-provider fallbac
 
 The isolated Hermes worker receives messages, recent cloud exchanges and a
 short public Jarvis identity. Hermes may include OS, time and temporary working
-directory hints. No user profile, local chat transcript, saved memory, tools,
-microphone audio or gateway secrets are supplied. Opt-in includes automatic
+directory hints. Local chat transcripts, tools, microphone audio and gateway secrets stay
+excluded. Sharing the dedicated Jarvis identity and native memory entries
+requires a loopback browser preview and explicit selection. All sources start
+unchecked. The preview excludes pending, deleted and recognized sensitive
+entries. Review the remaining content manually before sharing. The backend
+binds reviewed sources to the browser, account, provider, model, memory epoch
+and text hashes. A change requires a fresh review. Cloud threads also bind
+the exact file selection to prevent history crossing that boundary. The cloud
+worker has no native memory write access. Removing local content cannot erase
+previously sent requests from a provider. Cloud chat includes automatic
 voice transcript submission until switching back, reloading or locking.
 Provider retention and billing apply independently of local cleanup.
+
+Codex usage is a separate authenticated, CSRF-protected loopback POST. The
+provider and endpoint are fixed. No model can invoke it as a tool. It has
+no credit redemption or account modification operation.
 
 During an active web turn, the backend checks plugin routes against the tools
 selected for the user's current request, even if model-side filtering fails.

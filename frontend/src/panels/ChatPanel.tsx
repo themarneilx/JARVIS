@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import type { CloudBrain } from "../services/api";
+import { ChatModelPicker } from "./ChatModelPicker";
 import { Icon } from "../components/Icon";
 import type { Message, Preferences } from "../services/types";
 
@@ -20,6 +21,10 @@ export function ChatPanel({
   timezone='Asia/Manila',
   answerMode,
   cloud,
+  onPicker,
+  localModel,
+  switchBrain,
+  modelBusy,
   changeAnswerMode,
   internetEnabled,
 }: {
@@ -35,6 +40,10 @@ export function ChatPanel({
   newSession: () => void;
   timezone?: string;
   cloud: CloudBrain | null;
+  onPicker: (open: boolean) => void;
+  localModel?: string;
+  switchBrain: (next: CloudBrain | null) => void;
+  modelBusy: boolean;
   answerMode: Preferences["answerMode"];
   changeAnswerMode: (mode: Preferences["answerMode"]) => void;
   internetEnabled: boolean;
@@ -71,10 +80,7 @@ export function ChatPanel({
           <Icon name="plus" size={17} />
         </button>
       </div>
-      <div className="chat-channel">
-        <span className="status-dot" />
-        {cloud ? <b className="cloud-model">Cloud · {cloud.model}</b> : "PRIVATE LOCAL CHANNEL"}<span>HERMES</span>
-      </div>
+      <ChatModelPicker onPicker={onPicker} cloud={cloud} localModel={localModel} disabled={modelBusy} switchBrain={switchBrain} />
       <div ref={log} className="messages" role="log" aria-label="Conversation" tabIndex={0}
         onScroll={e => { const node = e.currentTarget; followLatest.current = node.scrollHeight - node.clientHeight - node.scrollTop < 64; }}>
         {!messages.length ? (
@@ -83,7 +89,7 @@ export function ChatPanel({
               <Icon name="core" size={36} />
             </div>
             <h3>At your service.</h3>
-            {cloud ? <p>Ask a question by text or voice. Local tools and saved memories are off for cloud chat.</p> : <>
+            {cloud ? <p>Ask a question by text or voice. {cloud.profile ? "Sharing " + cloud.profile.files.join(", ") + " read-only." : "Your local memories stay private."}</p> : <>
             <p>Give an instruction by text, or activate the microphone.</p>
             <div className="suggestions">
               <button
@@ -192,7 +198,7 @@ export function ChatPanel({
         />
         <div className="composer-foot">
           <div className="composer-options">
-            {cloud ? <span>Cloud chat · Tools off</span> : <>
+            {cloud ? <span>Cloud · {cloud.profile ? "Profile shared" : "Tools off"}</span> : <>
             <div className="composer-mode" role="group" aria-label="Answer mode" aria-describedby="answer-mode-help">
               {answerModes.map(([value, label]) => (
                 <button key={value} type="button" aria-pressed={answerMode === value}

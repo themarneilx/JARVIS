@@ -46,12 +46,27 @@ model endpoints. Codex uses the installed Hermes account-scoped catalog helper.
 An explicit cloud choice sends each new turn to `POST /api/cloud/chat`. Its
 private credential subprocess uses Hermes’s native pool. A separate, disposable
 Hermes Python `AIAgent` runs the turn in a temporary home with zero tools, MCP
-disabled, no memory or context files and no fallback chain. The backend checks
+disabled, automatic memory and context loading disabled and no fallback chain. The backend checks
 the resolved provider, model, endpoint and empty tool surface. The existing
 local gateway preflight remains independent. The current cloud thread is bound
 to the paired session in RAM and keeps at most six exchanges / 16,000 characters.
 A replacement thread overwrites it. Logout, session expiry and backend restart
 discard it. The tab never saves a cloud choice or session ID in browser storage.
+
+The chat header and Settings share the local and cloud model selectors.
+When requested, `POST /api/cloud/profile` previews the dedicated SOUL and
+curated native entries from the guarded memory bridge. A session-bound review
+ID references content hashes and the server memory epoch. The chat request
+names only reviewed sources. The backend rereads and verifies them on each
+turn, then supplies the selected text as read-only system context. No memory
+store is copied into the worker.
+
+The browser recognizes explicit Codex usage requests before either inference
+route. `POST /api/cloud/codex-usage` uses Hermes's read-only
+`fetch_account_usage` with the dedicated Codex credential. Only known limit
+windows, percentages and timestamps return to the UI. The browser formats
+reset times in the configured timezone and keeps this exchange out of model
+history.
 
 The worker returns one completed answer over the existing event protocol.
 Heartbeats keep the browser connected. Cancelling terminates the local worker.

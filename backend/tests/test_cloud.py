@@ -103,7 +103,7 @@ async def test_no_lan_cloud(tmp_path):
     app = create_app(Settings(state_dir=tmp_path, login_token='l'*40, lan_mode=True, lan_host='192.168.40.25'))
     async with AsyncClient(transport=ASGITransport(app=app), base_url=origin) as client:
         headers = await login(client, origin)
-        for path, body in [('models', {'provider':'openai-api'}), ('chat', PROMPT)]:
+        for path, body in [('models', {'provider':'openai-api'}), ('chat', PROMPT), ('profile', {'provider':PROMPT['provider'], 'model':PROMPT['model']}), ('codex-usage', {})]:
             assert (await client.post('/api/cloud/'+path, json=body, headers=headers)).status_code == 403
 
 
@@ -134,3 +134,89 @@ def test_native_worker_rejects_route_drift_tool_access_and_error_output(monkeypa
     monkeypatch.setitem(sys.modules, 'run_agent', SimpleNamespace(AIAgent=build))
     with pytest.raises(ValueError):
         reply('openai-api', 'fixture-key', PROMPT['model'], 'Hello', [])
+
+
+@pytest.mark.anyio
+async def test_codex_usage_requires_pairing_csrf_and_no_chat(web, monkeypatch):
+    client, calls = web
+    path = '/api/cloud/codex-usage'
+    assert (await client.post(path)).status_code == 401
+    headers = await login(client)
+    assert (await client.post(path)).status_code == 403
+    assert not calls
+    data = {'windows': [{'label': 'Weekly', 'used': 13, 'reset': None}]}
+    async def usage(settings, operation, provider, **kwargs):
+        assert provider == 'openai-codex'
+        calls.append(operation)
+        if operation == 'credential':
+            return {'key': 'private-key'}
+        assert kwargs == {'key': 'private-key'}
+        return data
+    monkeypatch.setattr(cloud, 'worker', usage)
+    assert (await client.post(path, headers=headers)).json() == data
+    assert calls == ['credential', 'usage']
+    monkeypatch.setattr(cloud, 'saved_accounts', lambda _: {'openai-codex': False})
+    assert (await client.post(path, headers=headers)).status_code == 409
+
+
+def test_usage_returns_only_measured_windows(monkeypatch):
+    import sys
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from app.cloud_worker import usage, BASES
+    now = datetime.now(timezone.utc)
+    window = SimpleNamespace(label='Weekly', used_percent=37, reset_at=now)
+    def fetch(provider, **kwargs):
+        assert provider == 'openai-codex'
+        assert kwargs == dict(api_key='fixture', base_url=BASES[provider], read_only=True)
+        return SimpleNamespace(provider=provider, raw={'account':'private'}, unavailable_reason=None,
+                               fetched_at=now, windows=[window])
+    monkeypatch.setitem(sys.modules, 'agent.account_usage', SimpleNamespace(fetch_account_usage=fetch))
+    assert usage('openai-codex', 'fixture') == {
+        'checked': now.isoformat(), 'windows': [{'label':'Weekly','used':37,'reset':now.isoformat()}]}
+    for bad in (None, -1, 101, float('nan')):
+        window.used_percent = bad
+        with pytest.raises(ValueError):
+            usage('openai-codex', 'fixture')
+
+
+@pytest.mark.anyio
+async def test_reviewed_cloud_profile_is_read_only_and_bound_to_model_and_contents(tmp_path, monkeypatch, web):
+    _, calls = web
+    home = tmp_path / 'dedicated'
+    home.mkdir()
+    (home / 'SOUL.md').write_text('Example identity')
+    native = {'user': ['Example preference', 'password=secret'], 'memory': ['Example fact']}
+    async def bridge(payload):
+        assert payload == {'action':'read'}
+        return native
+    app = create_app(Settings(state_dir=tmp_path, hermes_home=home, login_token='l'*40), memory_bridge=bridge)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=ORIGIN) as client:
+        headers = await login(client)
+        async def post(route, body):
+            return await client.post('/api/cloud/'+route, json=body, headers=headers)
+        model = {'provider':PROMPT['provider'], 'model':PROMPT['model']}
+        assert (await post('profile', model)).status_code == 409
+        await post('models', {'provider':model['provider']})
+        assert (await post('chat', PROMPT | {'profile':{'files':['.env'], 'review':str(uuid.uuid4())}})).status_code == 422
+        assert 'Test reply' in (await post('chat', PROMPT)).text
+        assert 'profile' not in calls[-1][2]
+        preview = (await post('profile', model)).json()
+        assert preview['content'] == {'SOUL.md':'Example identity','USER.md':'Example preference','MEMORY.md':'Example fact'}
+        profile = {'review':preview['review'], 'files':['USER.md','SOUL.md']}
+        shared = PROMPT | {'profile':profile}
+        assert 'Profile or model changed' in (await post('chat', shared | {'model':'gpt-5.4-mini'})).text
+        result = await post('chat', shared)
+        assert 'Test reply' in result.text
+        assert calls[-1][2]['profile'] == {'USER.md':'Example preference','SOUL.md':'Example identity'}
+        sid = json.loads(result.text.splitlines()[0][6:])['session_id']
+        assert (await post('chat', PROMPT | {'session_id':sid})).status_code == 409
+        native['user'] = ['Changed since review']
+        assert 'Profile or model changed' in (await post('chat', shared | {'session_id':sid})).text
+        headers = await login(client)
+        await post('models', {'provider':model['provider']})
+        assert 'Profile or model changed' in (await post('chat', shared)).text
+        assert sum(op == 'reply' for op, *_ in calls) == 2
+        (home / 'SOUL.md').unlink()
+        (home / 'SOUL.md').symlink_to(tmp_path / 'secret')
+        assert (await post('profile', model)).status_code == 409

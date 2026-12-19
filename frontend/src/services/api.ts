@@ -31,7 +31,12 @@ export async function api<T = unknown>(
 export const post = <T = unknown>(path: string, body: unknown) =>
   api<T>(path, { method: "POST", body: JSON.stringify(body) });
 export type CloudProvider = "openai-api" | "openai-codex" | "anthropic";
-export type CloudBrain = { provider: CloudProvider; model: string };
+export type ProfileFile = "SOUL.md" | "USER.md" | "MEMORY.md";
+export type CloudBrain = {
+  provider: CloudProvider;
+  model: string;
+  profile?: {review: string; files: ProfileFile[]};
+};
 export type StreamEvent = {
   type: string;
   text?: string;

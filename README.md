@@ -9,7 +9,8 @@ A local browser assistant for Arch Linux and Hyprland. Hermes Agent runs the con
 - Upgraded the shared Hermes installation from 0.22.6 to [1.0.7](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.7). Local Qwen ran both telemetry and process tools with 64,000 tokens allocated. A separate live OpenAI Codex test returned the requested text using GPT‑6.2 Sol.
 - **Small local models** now receive a narrower set of tools for each request. General questions start without tools, so earlier diagnostics are less likely to spill into unrelated answers.
 - **Settings → Hermes Agent** shows the installed version and puts **Update Hermes** at the top. Review the plan in Kitty before updating the shared installation.
-- **Settings → Provider accounts** supports optional [cloud conversations through Hermes](#choose-openai-or-claude-through-hermes). Account setup alone leaves Ollama active.
+- **Communication → model name** opens the Local and Cloud picker on the dashboard and in immersive chat. [Cloud conversations through Hermes](#choose-openai-or-claude-through-hermes) can optionally include a reviewed, read-only Jarvis profile.
+- Ask “What's my Codex usage?” or type `/usage` to see live usage windows and reset times.
 - [Multi-PC inference](#planned-experiment-with-one-model-across-multiple-pcs) is planned. This version runs local inference on one host.
 
 ## Run everything from one terminal
@@ -105,6 +106,18 @@ if the computer's LAN address changes often.
 
 The core's waveform and frequency bars use real Web Audio analyser samples. Core brightness and size also follow measured amplitude. Silence does not generate invented speech pulses. Reduced motion, capped graphics presets, hidden-tab pausing and a 2D WebGL fallback are supported.
 
+### Switch models in chat
+
+Click the model name directly below **Communication**. In immersive mode, open **Chat** first. Switching starts a fresh conversation and clears the draft.
+
+- **Local** lists installed Ollama models. Select one and choose **Use this model**. A local model change applies to all paired browsers. The 64K context and tool checks still apply.
+- **Cloud** lists connected accounts on the Jarvis PC. Choose an account, click **Load models**, then pick one returned by that provider. Cloud selection is specific to this tab. See the consent steps below.
+- **Auto / Local / Web** below the text box control information lookups for the local model. Use the header to change which model answers.
+
+### Check Codex usage
+
+Once signed in to OpenAI Codex, type `/usage` or ask “What's my Codex usage?” by text or voice. This works from either chat mode on the host PC. Jarvis uses Hermes's read-only account check for the Codex sign-in saved in Jarvis. Each check contacts OpenAI for current limits. It sends no prompt or profile, runs no inference and leaves the conversation history unchanged. You see the reported session or weekly percentages and available reset times in your configured timezone. This is separate from API billing. There is no reset or credit redemption command.
+
 ### Choose OpenAI or Claude through Hermes
 
 Start Jarvis normally on the host PC using `npm start`. Open **Settings → Provider accounts** at `http://127.0.0.1:8787`. Cloud chat and account setup are unavailable in LAN mode. The local gateway and its normal startup checks are still required.
@@ -115,10 +128,11 @@ Start Jarvis normally on the host PC using `npm start`. Open **Settings → Prov
    - **Claude** uses **Add key** with an Anthropic API key.
 2. Click **Refresh accounts**. “Saved locally” confirms storage. Choose a **Cloud account** and click **Load models** to request its catalog without sending a conversation.
 3. Select a **Cloud model**. Look for `gpt-6.2-sol` for GPT‑6.2, a GPT mini variant, or Claude Sonnet, Opus or Haiku. Jarvis filters the returned list for chat models. An entry does not guarantee quota or permission to run it. Compare the [OpenAI catalog](https://developers.openai.com/api/docs/models) and [Claude catalog](https://platform.claude.com/docs/en/models/overview).
-4. Review the disclosure, tick the box and choose **Start cloud chat**. This clears the draft and opens an empty conversation. The cloud indicator shows the chosen model. Enter a question as usual. Hermes uses that model for replies and follow-ups. No automatic provider fallback occurs.
-5. Choose **Return to local** to start a fresh Ollama conversation. Reloading or locking the tab also resets the choice. To forget a credential, return to local, choose **Remove**, type `REMOVE` in Kitty and refresh. Revoke the provider grant separately if needed.
+4. Optionally click **Review Hermes profile**. Preview each source and tick only the files you want to share. `SOUL.md` contains Jarvis’s identity and style, `USER.md` contains user preferences and `MEMORY.md` contains saved facts. All three start unchecked. The preview stays local. Changes to the selection clear consent.
+5. Review the disclosure, tick the box and choose **Start cloud chat**. This clears the draft and opens an empty conversation. The cloud indicator shows the chosen model. Enter a question as usual. Hermes uses that model for replies and follow-ups. No automatic provider fallback occurs.
+6. Choose **Return to local** to start a fresh Ollama conversation. Reloading or locking the tab also resets the choice. To forget a credential, return to local, choose **Remove**, type `REMOVE` in Kitty and refresh. Revoke the provider grant separately if needed.
 
-**Privacy and usage.** Only select a provider you trust. The provider receives the new messages, including automatically submitted voice transcripts, recent cloud exchanges and Hermes instructions with basic runtime context. Microphone audio and playback stay on this PC. Local chat history, native memories, desktop tools, files and web search are excluded. Jarvis blocks some common credential patterns, but you should still keep secrets out of prompts. Use local chat for system reports and approved actions. Cloud calls can consume account limits or incur charges. Cancelling cannot recall data already sent.
+**Privacy and usage.** Only select a provider you trust. The provider receives the new messages, including automatically submitted voice transcripts, recent cloud exchanges and Hermes instructions with basic runtime context. Microphone audio and playback stay on this PC. The selected provider receives the reviewed profile text with every inference request until you switch back, reload or lock. This includes new conversations under the same selection. Review again after memory changes. Use the Memory panel to edit the local originals. Cloud models cannot change them. Local chat history, unselected profile files, desktop tools, other files and web search stay excluded. Jarvis blocks some common credential patterns, but you should still keep secrets out of prompts. Use local chat for system reports and approved actions. Cloud calls can consume account limits or incur charges. Cancelling cannot recall data already sent.
 
 For a smaller bill, try mini or Haiku for routine questions and ask for short replies. Jarvis prefers an available mini or Haiku option in the picker. It sends at most six previous exchanges within a 16,000-character history budget. Starting a new chat drops that context. Provider token counts and pricing vary.
 
@@ -509,8 +523,8 @@ are available after **Refresh models**; importing them does not switch the brain
 Open **Settings → Brain · local model**. Select an installed Ollama model, then
 choose **Use this model**. If its default context is too small, **Prepare 64K tag
 and use model** explicitly creates a separate local alias sharing its existing
-weights. The original tag and Ollama service settings are preserved. The selector
-does not download models or offer hosted providers. Models without advertised
+weights. The original tag and Ollama service settings are preserved. The Local tab
+only lists installed models. Models without advertised
 tool support or a 64,000-token context limit are refused.
 
 Switching starts a new conversation and retires existing application sessions.

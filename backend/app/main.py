@@ -406,7 +406,7 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
     def local_maintenance(request: Request):
         return not settings.lan_mode and request.client is not None and request.client.host in ('127.0.0.1', '::1')
 
-    register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy)
+    register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy, memory)
 
     @app.get('/api/accounts')
     async def accounts(request: Request):

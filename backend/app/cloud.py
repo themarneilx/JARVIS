@@ -13,6 +13,7 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from .config import ROOT
+from .cloud_profile import ProfileChoice, preview, reviewed_profile
 from .memory import redact
 from .provider_accounts import account_home, saved_accounts
 from .runtime import discover_runtime
@@ -24,10 +25,14 @@ class CatalogRequest(BaseModel):
     provider: Literal['openai-api', 'openai-codex', 'anthropic']
 
 
-class CloudRequest(CatalogRequest):
+class ModelRequest(CatalogRequest):
     model: str = Field(min_length=1, max_length=100)
+
+
+class CloudRequest(ModelRequest):
     text: str = Field(min_length=1, max_length=16000)
     session_id: uuid.UUID | None = None
+    profile: ProfileChoice | None = None
 
 
 def chat_models(provider, rows):
@@ -79,7 +84,7 @@ async def worker(settings, operation, provider, **args):
                     await proc.wait()
 
 
-def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy):
+def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy, memory):
     def browser(request):
         if not local_maintenance(request):
             raise HTTPException(403, 'Cloud chat is available only on the Jarvis PC.')
@@ -105,19 +110,41 @@ def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active
             session.setdefault('catalogs', {})[body.provider] = (auth['account'], models)
             return {'models': models}
 
-    @app.post('/api/cloud/chat')
-    async def cloud_chat(body: CloudRequest, request: Request):
-        session = browser(request)
+    @app.post('/api/cloud/codex-usage')
+    async def codex_usage(request: Request):
+        browser(request)
+        if chat_lock.locked():
+            raise HTTPException(409, 'Wait for the current request to finish.')
+        async with chat_lock:
+            if not saved_accounts(settings.state_dir)['openai-codex']:
+                raise HTTPException(409, 'Sign in to OpenAI Codex in Settings to check usage.')
+            try:
+                auth = await account('openai-codex')
+                return await worker(settings, 'usage', 'openai-codex', key=auth['key'])
+            except (HTTPException, ValueError, OSError, KeyError):
+                raise HTTPException(502, 'Codex usage unavailable. Retry later or check your Codex sign-in.') from None
+
+    def model_target(session, body):
         catalog = session.get('catalogs', {}).get(body.provider)
         if not catalog or body.model not in catalog[1]:
             raise HTTPException(409, 'Load models in Settings and select an available cloud model.')
+        return body.provider, body.model, catalog[0]
+
+    @app.post('/api/cloud/profile')
+    async def profile_preview(body: ModelRequest, request: Request):
+        session = browser(request)
+        return await preview(session, model_target(session, body), memory)
+
+    @app.post('/api/cloud/chat')
+    async def cloud_chat(body: CloudRequest, request: Request):
+        session = browser(request)
+        target = (*model_target(session, body), body.profile)
         if redact(body.text) != body.text:
             raise HTTPException(400, 'This looks like a credential. Remove it before sending a cloud message.')
         if not body.text.strip():
             raise HTTPException(400, 'Message is empty.')
         if chat_lock.locked() or shortcut_audio_busy():
             raise HTTPException(409, 'Wait for the current request or announcement to finish.')
-        target = (body.provider, body.model, catalog[0])
         identifier = str(body.session_id or uuid.uuid4())
         previous = session.get('cloud')
         history = []
@@ -146,8 +173,14 @@ def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active
                 auth = await account(body.provider)
                 if auth['account'] != target[2]:
                     raise HTTPException(409, 'The account changed. Reload models and start a new conversation.')
+                context = {}
+                if body.profile:
+                    context['profile'], epoch = await reviewed_profile(session, target[:3], memory, body.profile)
                 answer = await worker(settings, 'reply', body.provider, key=auth['key'],
-                                      model=body.model, text=body.text, history=history)
+                                      model=body.model, text=body.text, history=history, **context)
+                if body.profile and epoch != memory.epoch:
+                    session.pop('cloud', None)
+                    raise HTTPException(409, 'Memory changed during this reply. Review the profile again.')
                 answer = redact(answer)
                 session['cloud'] = (identifier, target, recent_history(history + [
                     {'role': 'user', 'content': body.text}, {'role': 'assistant', 'content': answer}]))

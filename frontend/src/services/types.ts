@@ -47,7 +47,7 @@ export interface OnlineSettings {
 export interface Status {
   online?: OnlineSettings;
   hermes_update?: { available: boolean; version?: string; message?: string };
-  agent: { connected: boolean; message?: string; safe_tools?: string[] };
+  agent: { connected: boolean; context?: {model: string}; message?: string; safe_tools?: string[] };
   identity: { installed: boolean; matches_template: boolean };
   audio: {
     tts_checkout: boolean;

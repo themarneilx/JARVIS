@@ -24,6 +24,8 @@ try{
  await page.getByLabel('Local pairing token').fill((await readFile('.runtime/login.token','utf8')).trim())
  await page.getByRole('button',{name:'Connect local session'}).click()
  await page.getByTestId('core-stage').waitFor()
+ if(!page.url().startsWith('http://127.0.0.1:8787/')||!(await page.title()).includes('J.A.R.V.I.S.')||
+    await page.locator('vite-error-overlay').count())throw new Error('Wrong page or Vite error overlay')
  await deferReviews(page)
  await page.waitForTimeout(2500)
  const canvas=await page.locator('canvas').count()
@@ -108,9 +110,15 @@ try{
  // Exercise cloud switching with intercepted catalogs and responses, never a paid API call.
  const cloudRequests=[]
  await page.route('**/api/cloud/**',async route=>{
+  if(route.request().url().endsWith('/codex-usage')){
+   return route.fulfill({json:{checked:'2026-12-18T00:00:00Z',windows:[{label:'Weekly',used:13,reset:null}]}})
+  }
   const body=route.request().postDataJSON()
   if(route.request().url().endsWith('/models')){
    return route.fulfill({json:{models:body.provider==='anthropic'?['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5']:['gpt-6.2-sol','gpt-5.4-mini']}})
+  }
+  if(route.request().url().endsWith('/profile')){
+   return route.fulfill({json:{review:'fixture-review',content:{'SOUL.md':'Example name','USER.md':'Example preference','MEMORY.md':'Example fact'}}})
   }
   cloudRequests.push(body)
   const events=[{type:'session',session_id:'cloud-fixture'},{type:'delta',text:'Simulated cloud reply'},{type:'done'}]
@@ -157,6 +165,46 @@ try{
  await page.getByRole('button',{name:'Return to local'}).click()
  await page.getByRole('group',{name:'Answer mode'}).waitFor()
  if(await page.locator('.message').count())throw new Error('Cloud chat survived return to local')
+ const picker=page.getByRole('dialog',{name:'Choose model'})
+ const choose=page.getByRole('button',{name:/Choose model,/})
+ await choose.click()
+ await picker.getByLabel('AI brain model').locator('option').first().waitFor({state:'attached'})
+ await picker.screenshot({path:'/tmp/jarvis-local-selector.png'})
+ await picker.getByRole('button',{name:'Cloud',exact:true}).click()
+ await picker.getByLabel('Cloud account').selectOption('openai-api')
+ await picker.getByRole('button',{name:'Load models'}).click()
+ await picker.getByLabel('Cloud model').selectOption('gpt-6.2-sol')
+ await picker.getByRole('button',{name:'Review Hermes profile'}).click()
+ await picker.getByLabel('Preview USER.md').click()
+ await picker.getByText('Example preference').waitFor()
+ await picker.getByLabel('Preview USER.md').click()
+ await picker.getByLabel('Share USER.md read-only').check()
+ await picker.getByLabel(/Send this new chat/).check()
+ await picker.getByLabel('Share SOUL.md read-only').check()
+ const start=picker.getByRole('button',{name:'Start cloud chat'})
+ if(await start.isEnabled())throw new Error('File change retained consent')
+ await page.setViewportSize({width:390,height:844})
+ if(await picker.evaluate(el=>el.scrollWidth>el.clientWidth))throw new Error('Mobile model picker overflow')
+ await picker.screenshot({path:'/tmp/jarvis-cloud-selector.png'})
+ await picker.getByLabel(/Send this new chat/).check()
+ await start.click()
+ await page.setViewportSize({width:1512,height:982})
+ await page.getByRole('button',{name:/Choose model, Cloud · gpt-6.2-sol/}).waitFor()
+ const sendQuestion=async text=>{
+  await page.getByRole('textbox',{name:'Your instruction',exact:true}).fill(text)
+  await page.getByRole('button',{name:'Send instruction'}).click()
+ }
+ await sendQuestion('whats my codex usage?')
+ await page.locator('.message.assistant').last().filter({hasText:'87% left'}).waitFor()
+ if(cloudRequests.length!==2)throw new Error('Quota request reached inference')
+ await sendQuestion('Profile test')
+ await page.locator('.message.assistant').last().filter({hasText:'Simulated cloud reply'}).waitFor()
+ if(JSON.stringify(cloudRequests.at(-1).profile)!==JSON.stringify({review:'fixture-review',files:['USER.md','SOUL.md']}))throw new Error('Profile selection mismatch')
+ await choose.click()
+ await picker.getByRole('button',{name:'Local',exact:true}).click()
+ await picker.getByRole('button',{name:'Use this model'}).click()
+ await page.getByRole('button',{name:/Choose model, Local/}).waitFor()
+ if(await page.locator('.message').count())throw new Error('Chat picker did not start fresh')
  await page.getByRole('button',{name:'Settings',exact:true}).click()
  await page.getByText('Reduce motion',{exact:true}).check()
  await page.getByRole('button',{name:'Command center',exact:true}).click()

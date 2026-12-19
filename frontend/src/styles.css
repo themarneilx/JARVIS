@@ -768,19 +768,66 @@ main {
   padding-bottom: 11px;
 }
 .chat-channel {
-  flex-shrink: 0;
   display: flex;
-  gap: 6px;
-  font-size: 7px;
-  letter-spacing: 1px;
   align-items: center;
-  color: #6e9aa9;
-  padding: 17px 0;
+  flex: none;
+  width: 100%;
+  gap: 9px;
+  padding: 10px 12px;
+  margin: 12px 0 6px;
+  background: #091e2a;
+  border: 1px solid #214557;
+  border-radius: 9px;
+  color: #90efee;
+  font-size: 11px;
 }
-.chat-channel > span:last-child {
-  margin-left: auto;
-  color: #507a8b;
+.chat-channel > span:nth-child(2) { text-transform: uppercase; letter-spacing: 1px; font-size: 10px; }
+.chat-channel > span:last-child { margin-left: auto; font: 17px/1 Arial,sans-serif; }
+.chat-channel .cloud-model {
+  color: #c1d7e2;
+  font-weight: 400;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-left: 1px solid #375669;
+  padding-left: 10px;
 }
+.brain-dialog {
+  color: #cae0e7;
+  background: #071521;
+  width: min(496px, calc(100vw - 28px));
+  max-height: calc(100dvh - 44px);
+  border: 1px solid #325569;
+  border-radius: 18px;
+  padding: clamp(16px,4vw,24px);
+  margin: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  font-size: 14px;
+}
+.brain-dialog::backdrop { background: #010810c9; }
+.brain-heading { display: flex; align-items: center; justify-content: space-between; }
+.brain-heading h2 { font-size: 19px; font-weight: 400; margin: 0; }
+.brain-heading button { border: 0; background: transparent; font-size: 24px; padding: 5px 10px; }
+.brain-modes { display: flex; background: #040e16; padding: 4px; border-radius: 11px; margin: 15px 0 22px; }
+.brain-modes button { flex: 1; border-radius: 8px; background: transparent; border-color: transparent; min-height: 39px; }
+.brain-modes button[aria-pressed=true] { color: #92efec; border-color: #326279; background: #113343; }
+.brain-dialog .panel { padding: 0; border: none; background: none; }
+.brain-dialog .panel::before, .brain-dialog .panel::after { display: none; }
+.brain-dialog .cloud-picker { margin: 0 0 12px; padding: 0; border: none; }
+.brain-dialog .model-panel p, .brain-dialog .provider-accounts p { margin: 0; font-size: 13px; line-height: 1.55; }
+.brain-dialog .model-panel p + p, .brain-dialog .button-row { margin-top: 12px; }
+.brain-dialog :is(select,button) { border-radius: 8px; }
+.brain-dialog .button-row { flex-wrap: wrap; }
+.profile-preview { border: 1px solid #28495a; border-radius: 10px; padding: 14px; background: #05101a; }
+.profile-preview > div { position: relative; margin-top: 8px; border-top: 1px solid var(--line); }
+.profile-preview > div .check-label { position: absolute; top: 0; left: 0; margin: 0; padding: 10px 0; cursor: pointer; }
+.profile-preview details { padding: 0; }
+.profile-preview details summary { width: fit-content; margin-left: auto; padding: 9px 0; }
+.brain-dialog .profile-preview + .check-label { font-size: 12px; }
+.profile-preview summary { color: var(--cyan); }
+.profile-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 165px; overflow: auto; font-size: 12px; line-height: 1.6; }
 .messages {
   overflow-y: auto;
   scrollbar-width: thin;
@@ -2024,6 +2071,11 @@ dialog.permission-dialog::backdrop {
 .provider-row button { min-width: 88px; }
 .cloud-picker { display: grid; gap: 14px; margin: 16px 0; padding: 16px 0; border-block: 1px solid var(--line); }
 .cloud-picker > * { min-width: 0; margin: 0; scroll-margin-block: 90px; }
+.cloud-account-select { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.cloud-account-select label { min-width: 0; flex: 1 1 140px; margin: 0; }
+.cloud-account-select button { flex: 1 0 auto; }
+.brain-dialog .cloud-picker { gap: 10px; }
+.brain-dialog .brain-modes { margin: 10px 0 16px; }
 .cloud-picker select { width: 100%; max-width: 100%; text-overflow: ellipsis; }
 .cloud-picker .check-label { align-items: flex-start; line-height: 1.5; }
 .cloud-picker input { flex-shrink: 0; }

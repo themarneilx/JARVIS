@@ -18,11 +18,13 @@ interface Catalog {
 }
 
 export function ModelPanel({
+  applying,
   changed,
   cloudActive,
   fail,
   busy,
 }: {
+  applying?: (working: boolean) => void;
   changed: () => void;
   fail: (text: string) => void;
   busy: boolean;
@@ -53,6 +55,7 @@ export function ModelPanel({
     if (!model) return;
     if (cloudActive && model.name === catalog?.selected_model) { changed(); return; }
     setWorking(true);
+    applying?.(true);
     try {
       let name = model.name;
       if (!model.ready) {
@@ -62,11 +65,12 @@ export function ModelPanel({
       await post("/models/select", { model: name });
       setChosen(name);
       changed();
-      await load();
+      if (!applying) await load();
     } catch (e) {
       fail(String(e));
     } finally {
       setWorking(false);
+      applying?.(false);
     }
   }
   return (

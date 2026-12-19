@@ -15,6 +15,7 @@ import { SystemPanel, ApprovalPanel } from "./panels/SystemPanel";
 import { MemoryPanel } from "./panels/MemoryPanel";
 import { SettingsPanel } from "./panels/SettingsPanel";
 import { ShortcutsPanel } from "./panels/ShortcutsPanel";
+import { asksForUsage, usageSummary, type CodexUsage } from "./services/usage";
 import { api, post, setCsrf, chat, type CloudBrain } from "./services/api";
 import type {
   Action,
@@ -156,6 +157,8 @@ export default function App() {
     [memoryRevision,setMemoryRevision] = useState(0),
     [activity, setActivity] = useState(""),
     [time, setTime] = useState(new Date());
+  const checkingUsage = useRef(false);
+  const [choosingModel, setChoosingModel] = useState(false);
   const abort = useRef<AbortController | null>(null),
     session = useRef<string | null>(sessionStorage.getItem("jarvis.session")),
     epoch = useRef(Number(sessionStorage.getItem("jarvis.memory_epoch") || 0));
@@ -204,7 +207,7 @@ export default function App() {
       if (!document.fullscreenElement) setImmersive(false);
     };
     const escape = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.fullscreenElement) setImmersive(false);
+      if (e.key === "Escape" && !document.fullscreenElement && !document.querySelector("dialog[open]")) setImmersive(false);
     };
     document.addEventListener("fullscreenchange", changed);
     window.addEventListener("keydown", escape);
@@ -214,7 +217,7 @@ export default function App() {
     };
   }, []);
   const wake = useWakeWord({
-    enabled: authenticated && !preferences.microphoneMuted && (immersive ? handsFree : preferences.wakeWord),
+    enabled: authenticated && !choosingModel && !preferences.microphoneMuted && (immersive ? handsFree : preferences.wakeWord),
     conversation: immersive && handsFree && (preferences.immersiveMicMode === 'always' || awaitingWakeCommand),
     background: !immersive && preferences.backgroundWake,
     suspended:
@@ -499,6 +502,11 @@ export default function App() {
     newSession();
     setMemoryRevision(value=>value+1);
     void refreshStatus();
+    if (cloud?.profile) {
+      setCloud(null);
+      setNotice("Memory updated. Review the changed profile before sharing it in a new cloud chat.");
+      return;
+    }
     setNotice(
       "Memory updated. A fresh conversation will load the current native memory.",
     );
@@ -541,7 +549,9 @@ export default function App() {
     setInput("");
     busyRef.current = true;
     setBusy(true);
-    setActivity(cloud ? "Hermes is contacting " + cloud.model + "…" : "Hermes is preparing the local agent turn…");
+    const usage = asksForUsage(text);
+    checkingUsage.current = usage;
+    setActivity(usage ? "Checking Codex limits through Hermes…" : cloud ? "Hermes is contacting " + cloud.model + "…" : "Hermes is preparing the local agent turn…");
     event("SEND");
     const id = crypto.randomUUID();
     response.current = "";
@@ -553,7 +563,13 @@ export default function App() {
       { id, role: "assistant", text: "", at: Date.now() },
     ]);
     try {
-      await chat(
+      if (usage) {
+        const result = await api<CodexUsage>("/cloud/codex-usage", {method: "POST", signal: controller.signal});
+        const summary = usageSummary(result, status?.online?.timezone ?? "Asia/Manila");
+        response.current = summary;
+        setMessages(previous => previous.map(m => m.id === id ? {...m, text: summary} : m));
+        event("DONE");
+      } else await chat(
         text,
         session.current,
         epoch.current,
@@ -614,14 +630,17 @@ export default function App() {
                 failed: true,
                 text:
                   m.text ||
-                  "No completed assistant response. Start a new conversation before retrying.",
+                  (usage ? "Codex usage unavailable." : "No completed assistant response. Start a new conversation before retrying."),
               }
             : m,
         ),
       );
-      session.current = null;
-      sessionStorage.removeItem("jarvis.session");
+      if (!usage) {
+        session.current = null;
+        sessionStorage.removeItem("jarvis.session");
+      }
     } finally {
+      checkingUsage.current = false;
       busyRef.current = false;
       setBusy(false);
       setMapLocating(false);
@@ -700,6 +719,7 @@ export default function App() {
     }
   }
   function cancel() {
+    if (checkingUsage.current) { abort.current?.abort(); return; }
     const id = session.current;
     if (id)
       void post(`/chat/${id}/cancel`, {})
@@ -739,6 +759,8 @@ export default function App() {
       </div>
     );
   if (!authenticated) return <Login done={() => setAuthenticated(true)} />;
+  const modelBusy = busy || resolving || voice.recording || voice.acquiring ||
+    phase === "transcribing" || voice.synthesizing || shortcutActive || desktopPlaying;
   return (
     <div className={`app-shell ${immersive ? "immersive" : ""} ${chatExpanded ? "chat-expanded" : ""} ${mapOpen || informationOpen ? "map-active" : ""}`}>
       <ListeningFrame mode={listeningFrameMode} reduced={preferences.reducedMotion} pulse={attention} />
@@ -817,7 +839,7 @@ export default function App() {
         </header>
         {cloud && <div className="interaction-status cloud-active">
           <strong>Cloud · {cloud.model}</strong>
-          <span>Hermes sends messages and voice transcripts to {cloud.provider === "anthropic" ? "Anthropic" : "OpenAI"}.</span>
+          <span>Hermes sends messages and voice transcripts to {cloud.provider === "anthropic" ? "Anthropic" : "OpenAI"}.{cloud.profile && " Sharing " + cloud.profile.files.join(", ") + " read-only."}</span>
           <button disabled={busy || voice.recording || voice.acquiring || phase === "transcribing"}
             onClick={() => switchBrain(null)}>Return to local</button>
         </div>}
@@ -994,12 +1016,16 @@ export default function App() {
                     AUDIO <b>CPU</b>
                   </span>
                   <span>
-                    MEMORY <b>{cloud ? "OFF" : "HERMES"}</b>
+                    MEMORY <b>{cloud?.profile ? "READ ONLY" : cloud ? "OFF" : "HERMES"}</b>
                   </span>
                 </div>
               </section>
               <div id="conversation-drawer" className="conversation-drawer" hidden={immersive && !chatExpanded}>
               <ChatPanel
+                onPicker={setChoosingModel}
+                localModel={status?.agent.context?.model}
+                modelBusy={modelBusy}
+                switchBrain={switchBrain}
                 cloud={cloud}
                 timezone={status?.online?.timezone??'Asia/Manila'}
                 answerMode={preferences.answerMode}
@@ -1090,14 +1116,7 @@ export default function App() {
             monitor={monitor}
             refresh={() => {void refresh();void refreshStatus();}}
             fail={fail}
-            modelBusy={
-              busy ||
-              resolving ||
-              voice.recording ||
-              voice.acquiring || phase === "transcribing" ||
-              voice.synthesizing
-              || shortcutActive || desktopPlaying
-            }
+            modelBusy={modelBusy}
             modelChanged={() => switchBrain(null)}
             speechBusy={busy || resolving || shortcutActive || desktopPlaying || voice.recording || voice.acquiring || phase === "transcribing"}
             stopSpeech={async () => {
