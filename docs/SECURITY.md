@@ -29,7 +29,7 @@ logout cancel native work; a timeout and two-job limit bound stalled/queued
 requests. Recognition is fallible, particularly on short spoken numbers; extra
 or malformed digits never become an approval.
 
-Model selection is a browser-only CSRF-protected action, unavailable to Hermes
+Local model selection is a browser-only CSRF-protected action, unavailable to Hermes
 plugins. Only exact installed local tags with advertised context/tool support can
 be selected. Preparation creates a deterministic separate tag through structured
 Ollama API JSON; it cannot execute a shell, download weights or change service
@@ -154,8 +154,21 @@ are forwarded. The browser only gets saved-state booleans. API keys are entered
 in the terminal. OpenAI device login contacts OpenAI for authorization. Claude
 uses an Anthropic API key. The native credential files are private to the OS
 account, not encrypted by Jarvis. Removing a saved credential requires typing
-`REMOVE` locally and does not revoke provider-side access. No provider account
-can be selected for inference or used as a fallback.
+`REMOVE` locally and does not revoke provider-side access. Connecting a credential does not enable hosted inference.
+
+Cloud model discovery and chat use separate loopback-only authenticated POSTs
+with the existing Origin and CSRF checks. The model must appear in the chosen
+account’s catalog for this browser session. A different provider, account entry,
+browser session or model cannot resume that thread. The account reader returns
+the selected credential over a private subprocess pipe. Only the requested
+provider receives it. There is no local-to-cloud or provider-to-provider fallback.
+
+The isolated Hermes worker receives messages, recent cloud exchanges and a
+short public Jarvis identity. Hermes may include OS, time and temporary working
+directory hints. No user profile, local chat transcript, saved memory, tools,
+microphone audio or gateway secrets are supplied. Opt-in includes automatic
+voice transcript submission until switching back, reloading or locking.
+Provider retention and billing apply independently of local cleanup.
 
 During an active web turn, the backend checks plugin routes against the tools
 selected for the user's current request, even if model-side filtering fails.

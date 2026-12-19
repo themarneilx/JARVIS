@@ -1,8 +1,15 @@
 # J.A.R.V.I.S. — personal AI command center
 
-A local browser assistant for Arch Linux and Hyprland. Hermes Agent runs the reasoning and tools; Ollama serves Qwen; JarvisLuxTTS supplies the voice. The React interface contains a procedural Three.js core that follows actual microphone and playback audio.
+A local browser assistant for Arch Linux and Hyprland. Hermes Agent runs the conversation. Ollama serves the default local model. You can explicitly switch to OpenAI or Claude for a separate chat. JarvisLuxTTS supplies the voice. The React interface contains a procedural Three.js core that follows actual microphone and playback audio.
 
 **Working integrations:** authenticated Hermes 0.22.6, Qwen at an allocated 64,000-token context, Linux telemetry, native Hermes memory, original JarvisLuxTTS CPU/CUDA synthesis, automatic browser speech, and audio-reactive WebGL. NVIDIA Parakeet v3 runs locally on CPU for speech-to-text. Detailed test evidence and remaining hardware checks are in [docs/PHASE_REPORT.md](docs/PHASE_REPORT.md).
+
+## Changes on 19 December 2026
+
+- **Small local models** now receive a narrower set of tools for each request. General questions start without tools, so earlier diagnostics are less likely to spill into unrelated answers.
+- **Settings → Hermes Agent** shows the installed version and puts **Update Hermes** at the top. Review the plan in Kitty before updating the shared installation.
+- **Settings → Provider accounts** supports optional [cloud conversations through Hermes](#choose-openai-or-claude-through-hermes). Account setup alone leaves Ollama active.
+- [Multi-PC inference](#planned-experiment-with-one-model-across-multiple-pcs) is planned. This version runs local inference on one host.
 
 ## Run everything from one terminal
 
@@ -83,7 +90,7 @@ if the computer's LAN address changes often.
 ## Everyday use
 
 - Type an instruction and press **Enter**. Use **Shift+Enter** for another line.
-- Use **Answer mode** beside Send. **Auto** looks up live data when the question calls for it. **Local** uses the model and local tools without internet lookups. **Web** searches public sources before answering general questions and shows source links. When Hermes search returns no results, Web mode tries Wikipedia excerpts. Enable web lookups in **Settings → Location & internet** first. The mode is saved in this browser.
+- In local chats, use **Answer mode** beside Send. **Auto** looks up live data when the question calls for it. **Local** uses the model and local tools without internet lookups. **Web** searches public sources before answering general questions and shows source links. When Hermes search returns no results, Web mode tries Wikipedia excerpts. Enable web lookups in **Settings → Location & internet** first. The mode is saved in this browser.
 - Completed replies **speak automatically**. Settings can disable voice or automatic speech; stop and replay remain available.
 - Voice pace defaults to `0.73`, slightly slower than the original `0.8`. Set `JARVIS_TTS_SPEED` in `.env` for another pace; restart the launcher to apply it.
 - Choose **Settings → Voice output → Speech processing device → CPU / NVIDIA GPU**. The device choice is saved on this machine and shared by paired browsers. Switching stops speech and prepares the selected device when voice is enabled. Use **Test voice** and **Stop voice** to check it. The original voice and pace are preserved.
@@ -97,17 +104,30 @@ if the computer's LAN address changes often.
 
 The core's waveform and frequency bars use real Web Audio analyser samples. Core brightness and size also follow measured amplitude. Silence does not generate invented speech pulses. Reduced motion, capped graphics presets, hidden-tab pausing and a 2D WebGL fallback are supported.
 
-### Set up OpenAI or Claude accounts
+### Choose OpenAI or Claude through Hermes
 
-Open **Settings → Provider accounts** on the Jarvis PC in loopback mode.
-Account setup is optional. All model inference stays on Ollama, even in Web mode.
+Start Jarvis normally on the host PC using `npm start`. Open **Settings → Provider accounts** at `http://127.0.0.1:8787`. Cloud chat and account setup are unavailable in LAN mode. The local gateway and its normal startup checks are still required.
 
-- For **OpenAI Codex**, click **Sign in**. In Kitty, Hermes displays a device code and the OpenAI address where you enter it. Follow the instructions there.
-- For **OpenAI API** or **Claude**, click **Add key**. Paste your own OpenAI or Anthropic API key into the masked Kitty prompt. Keep credentials out of chat and the project `.env`.
-- Click **Refresh accounts** after Kitty confirms completion. **Saved locally** means a credential exists. Jarvis does not send a test prompt, check billing, or validate the key with a provider.
-- To forget a credential, click **Remove**, type `REMOVE` in Kitty and refresh. Revoke a key or grant at the provider separately if needed.
+1. Connect one of the following accounts in Kitty. Keep credentials out of chat, browser fields and the project `.env`.
+   - **OpenAI Codex** uses **Sign in**. Follow Hermes’s device-code instructions. The available models depend on the signed-in account.
+   - **OpenAI API** uses **Add key** with an OpenAI API key.
+   - **Claude** uses **Add key** with an Anthropic API key.
+2. Click **Refresh accounts**. “Saved locally” confirms storage. Choose a **Cloud account** and click **Load models** to request its catalog without sending a conversation.
+3. Select a **Cloud model**. Look for `gpt-6.2-sol` for GPT‑6.2, a GPT mini variant, or Claude Sonnet, Opus or Haiku. Jarvis filters the returned list for chat models. An entry does not guarantee quota or permission to run it. Compare the [OpenAI catalog](https://developers.openai.com/api/docs/models) and [Claude catalog](https://platform.claude.com/docs/en/models/overview).
+4. Review the disclosure, tick the box and choose **Start cloud chat**. This clears the draft and opens an empty conversation. The cloud indicator shows the chosen model. Enter a question as usual. Hermes uses that model for replies and follow-ups. No automatic provider fallback occurs.
+5. Choose **Return to local** to start a fresh Ollama conversation. Reloading or locking the tab also resets the choice. To forget a credential, return to local, choose **Remove**, type `REMOVE` in Kitty and refresh. Revoke the provider grant separately if needed.
 
-The account store is separate from both the main Hermes profile and the Jarvis chat profile. Account controls are unavailable in LAN mode.
+**Privacy and usage.** Only select a provider you trust. The provider receives the new messages, including automatically submitted voice transcripts, recent cloud exchanges and Hermes instructions with basic runtime context. Microphone audio and playback stay on this PC. Local chat history, native memories, desktop tools, files and web search are excluded. Jarvis blocks some common credential patterns, but you should still keep secrets out of prompts. Use local chat for system reports and approved actions. Cloud calls can consume account limits or incur charges. Cancelling cannot recall data already sent.
+
+For a smaller bill, try mini or Haiku for routine questions and ask for short replies. Jarvis prefers an available mini or Haiku option in the picker. It sends at most six previous exchanges within a 16,000-character history budget. Starting a new chat drops that context. Provider token counts and pricing vary.
+
+**Claude dependency.** On this PC the optional SDK is installed in the ignored `.runtime/cloud-sdk` directory. For another installation using the same Hermes 0.22.6 dependency environment, add the two pinned wheels from its lockfile with the following command. The shared Hermes environment stays unchanged.
+
+```sh
+uv pip install --target .runtime/cloud-sdk --no-deps --only-binary :all: --require-hashes -r backend/cloud-requirements.txt
+```
+
+If the catalog is empty or chat fails, check the selected account, available models and quota. After changing credentials, refresh accounts and load models again. A shared `.env` in the Hermes source checkout blocks the isolated cloud worker. The project `.env` is separate. Tests here used the installed Hermes library with simulated provider responses. Live account access and billing remain unverified.
 
 ### Getting better answers from a small local model
 
@@ -124,6 +144,17 @@ offers to start Jarvis again. The update
 changes the Hermes installation used by both Jarvis and the regular Hermes
 profile. Hermes can restart its own gateway services. Jarvis keeps its separate
 profile, and the launcher checks compatibility when it starts again.
+
+## Planned experiment with one model across multiple PCs
+
+The goal is to split **one larger local model** across the laptop GPU and GPUs on trusted computers. Browser LAN mode only provides remote access to Jarvis. It does not distribute inference.
+
+- **Proposed path** — keep Jarvis and Hermes on the laptop. Add a separate inference adapter for a local `llama-server` using the [llama.cpp RPC backend](https://github.com/ggml-org/llama.cpp/blob/master/tools/rpc/README.md). A worker on each additional PC would handle a share of the weights and context cache.
+- **Security** — upstream labels RPC experimental and insecure. Test only on isolated trusted machines using loopback workers and authenticated encrypted tunnels. Keep all assistant, credential and administration endpoints private.
+- **Feasibility** — the laptop has a 6 GB RTX 4050 and a 1 Gbps wired link. Measure free VRAM, RAM, link throughput and latency on every host. Compare time to first token, tokens per second and actual placement against single-PC Ollama with the same model. Allow for the 64K context cache, desktop and speech workloads. Network transfers can make generation slower.
+- **Release criteria** — verify tool calls through Hermes, both GPUs doing work, cancellation, recovery when a worker disconnects and safe selection of single-PC mode. Keep the existing Ollama checks intact. Changing the Ollama URL alone cannot enable this.
+
+No distributed worker, firewall change or extra listener is installed by Jarvis.
 
 ## Immersive Jarvis, maps and welcome audio
 
@@ -349,6 +380,7 @@ Browser: React + TypeScript + Vite + R3F/Drei/Postprocessing
   └─ browser WAV playback → Web Audio analyser → 3D core
 
 Backend → authenticated Hermes API → local Ollama / Qwen
+        → optional isolated Hermes AIAgent → selected OpenAI / Claude model
         → resident local Parakeet v3 CPU transcription
         → original JarvisLuxTTS CPU/CUDA worker → short-lived WAV
 
@@ -356,7 +388,7 @@ Hermes → reviewed native jarvis_desktop plugin → backend Linux diagnostics
        → native SOUL.md and USER.md / MEMORY.md
 ```
 
-Hermes owns conversation history and tool execution. The backend sends only the next user turn and the native session ID; it does not feed duplicate transcripts back into the model. The browser never receives the Hermes bearer token or calls Ollama directly.
+For local chats, Hermes owns conversation history and tool execution. The backend sends only the next user turn and the native session ID; it does not feed duplicate transcripts back into the model. The browser never receives the Hermes bearer token or calls Ollama directly.
 
 The launchers discover your installed Hermes source and its current committed Python environment. They reuse it without reinstalling dependencies or changing global identity. Hermes' lazy dependency synchronization is disabled for this shared interpreter. **J.A.R.V.I.S. uses `hermes/runtime/SOUL.md`**, because its `HERMES_HOME` is the dedicated project directory. The version-controlled template is [hermes/SOUL.md](hermes/SOUL.md). A plain global `hermes` command uses your separate global profile; use `bash scripts/hermes.sh cli` for the J.A.R.V.I.S. CLI identity and memory.
 
@@ -394,7 +426,7 @@ News is bounded Google News RSS headlines, with publisher links and publication
 dates. General search returns source-linked snippets, not full-page research.
 Neither headlines nor snippets prove that the article/page has been read.
 
-Queries or city coordinates go to these public information providers. Inference,
+Queries or city coordinates go to these public information providers. In local chats, inference,
 speech, identity and memory stay local. Lookups run on request with bounded
 in-memory caching; they do not trigger continuous model inference. Disabling
 lookups blocks new provider requests. Settings changes invalidate old results,

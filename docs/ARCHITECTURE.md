@@ -36,6 +36,28 @@ Hermes native `register(ctx)` plugin tools retrieve backend telemetry, read boun
 
 The installed Hermes 0.22.6 (commit f0d94882e89ab8d4098b5bb2f166adfb9ee0a0ab) supports authenticated Chat Completions, named tool-progress events, session continuation, runs and cancellation. Its discovery endpoint returns `{object:"list",data:[...]}`. A streaming completion's `chatcmpl-*` identifier is also its run identifier. Only `finish_reason=stop` counts as a completed response; failures and interrupted turns retire the local session. Progressive tool disclosure is disabled. The backend selects a subset of the reviewed tools from the current user message. The native request middleware sends only those schemas to the local model and restricts online parameters to the requested categories. General questions default to no tools and use a lower sampling temperature for factual prompts. The telemetry overview summarizes services/applications instead of injecting their complete inventories; an explicit section retrieves detail.
 
+## Optional cloud chat
+
+The Ollama profile and authenticated gateway above remain the default. The
+browser asks for a catalog with `POST /api/cloud/models` only after selecting a
+saved account and pressing Load models. OpenAI API and Anthropic use provider
+model endpoints. Codex uses the installed Hermes account-scoped catalog helper.
+
+An explicit cloud choice sends each new turn to `POST /api/cloud/chat`. Its
+private credential subprocess uses Hermes’s native pool. A separate, disposable
+Hermes Python `AIAgent` runs the turn in a temporary home with zero tools, MCP
+disabled, no memory or context files and no fallback chain. The backend checks
+the resolved provider, model, endpoint and empty tool surface. The existing
+local gateway preflight remains independent. The current cloud thread is bound
+to the paired session in RAM and keeps at most six exchanges / 16,000 characters.
+A replacement thread overwrites it. Logout, session expiry and backend restart
+discard it. The tab never saves a cloud choice or session ID in browser storage.
+
+The worker returns one completed answer over the existing event protocol.
+Heartbeats keep the browser connected. Cancelling terminates the local worker.
+Transcription, speech and visualization use the existing local pipeline. Cloud
+turns do not use the desktop plugin or local answer-mode controls.
+
 ## Internet information
 
 The reviewed `jarvis_online` tool provides weather, FX, stocks, news,
