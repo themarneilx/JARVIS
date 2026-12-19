@@ -196,7 +196,7 @@ The prepared interpreter starts without account credentials, prompts or
 profile data and serves one turn at most. The backend filters provisional
 text before display and checks the complete answer before retaining it.
 
-Only direct user input can trigger the cloud chat map shortcut. Recognized
+Only direct user input can trigger cloud chat map and saved-city weather shortcuts. Weather uses the same configured Open-Meteo coordinates and consent checks as native lookups. Recognized
 requests skip inference and stay out of provider history. Internet lookup
 permission still applies to geocoding, routing and map tiles. Place names
 can reach OpenStreetMap and route coordinates can reach OSRM. Model output

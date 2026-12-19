@@ -14,6 +14,7 @@ from .cloud_process import FAILURE, ReplySlot, reply_frames, worker
 from .cloud_profile import ProfileChoice, preview, reviewed_profile
 from .memory import redact
 from .map_chat import cloud_map_request
+from .weather_chat import weather_city, weather_report
 from .provider_accounts import saved_accounts
 from .streaming import ClosingStreamingResponse, with_heartbeat
 
@@ -51,7 +52,7 @@ def recent_history(messages):
     return history
 
 
-def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy, memory, maps):
+def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy, memory, maps, information):
     slot = ReplySlot(settings)
 
     async def warm(provider):
@@ -146,6 +147,13 @@ def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active
             yield event(type='session', session_id=identifier)
             yield event(type='state', state='thinking')
             try:
+                if (city := weather_city(body.text)) is not None:
+                    yield event(type='state', state='thinking', label='Checking local weather…')
+                    summary = await weather_report(city, information)
+                    session['cloud'] = (identifier, target, history)
+                    yield event(type='delta', text=summary)
+                    yield event(type='done')
+                    return
                 location = cloud_map_request(body.text)
                 if location:
                     # Only a direct user command may drive the local map. Neither the

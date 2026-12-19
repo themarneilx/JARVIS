@@ -92,6 +92,12 @@ recognized place and route commands go through the existing map service
 before inference. The browser uses the returned receipt to retrieve geometry.
 These commands leave the cloud conversation history unchanged.
 
+For cloud chat, short saved-city weather requests go directly to the existing
+permission-checked Open-Meteo service. They skip model inference and profile
+loading and stay out of cloud history. The recognizer only treats Mandawi as
+Mandaue when the configured city is Mandaue in the Philippines. Local
+conversations still use the native Hermes weather tool and verified receipts.
+
 ## Internet information
 
 The reviewed `jarvis_online` tool provides weather, FX, stocks, news,

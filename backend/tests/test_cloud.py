@@ -280,3 +280,66 @@ async def test_cloud_maps_use_only_the_requested_destination_and_skip_inference(
     assert calls[-1][2]['history'] == []
     await send('Follow up', sid)
     assert calls[-1][2]['history'][-1]['content'] == 'Test reply'
+
+
+@pytest.mark.parametrize('prompt,city', [
+    ("hey jervis what's my weather today in mandawi city", 'mandawi city'),
+    ('Jarvis, give me a weather report for Mandaue City, Cebu.', 'mandaue city cebu'),
+    ('How’s the weather in Mandaue City today?', 'mandaue city'),
+    ('What is the weather like today?', ''),
+    ('Weather report', ''),
+    ('Weather report for today in Mandaue City', 'mandaue city'),
+    ('Please give me today’s weather.', ''),
+    ('What is weather?', None),
+    ('How does weather forecasting work?', None),
+    ('Remind me to check the weather in Mandaue', None),
+    ('Show me the weather in Cebu and open my files', None),
+    ('Set an alarm with the weather at 7 am', None),
+])
+def test_cloud_current_weather_intent(prompt, city):
+    from app.weather_chat import weather_city
+    assert weather_city(prompt) == city
+
+
+@pytest.mark.anyio
+async def test_weather_uses_saved_coordinates_without_cloud_or_location_changes(web, monkeypatch):
+    from app.information import Information
+
+    client, calls = web
+    headers = await login(client)
+    await client.post('/api/cloud/models', headers=headers, json={'provider': PROMPT['provider']})
+    before = calls.copy()
+    requests = []
+
+    async def fetch(self, provider, params):
+        requests.append((provider, params))
+        return json.dumps({'current': {'time':'2026-12-20T00:30', 'temperature_2m':25, 'weather_code':3},
+                           'daily': {'time':['2026-12-20'], 'temperature_2m_min':[24],
+                                     'temperature_2m_max':[30], 'precipitation_probability_max':[50]}})
+
+    monkeypatch.setattr(Information, 'fetch', fetch)
+
+    async def ask(text):
+        response = await client.post('/api/cloud/chat', headers=headers, json=PROMPT | {'text':text})
+        return next(e['text'] for e in (json.loads(line[6:]) for line in response.text.splitlines()
+                                        if line.startswith('data: ')) if e['type'] == 'delta')
+
+    assert 'disabled' in await ask('Weather today')
+    place = dict(name='Mandaue City', country='Philippines', country_code='PH', id=1,
+                 latitude=10.32, longitude=123.92, timezone='Asia/Manila')
+    settings = {'enabled':True, 'location':place}
+    await client.post('/api/information/settings', headers=headers, json=settings)
+    assert 'different city' in await ask('Weather in London')
+    assert not requests
+    for prompt in ["hey jervis what's my weather today in mandawi city",
+                   'What’s the weather in Mandaue City, Cebu?', 'Weather today']:
+        report = await ask(prompt)
+        assert all(string in report for string in ['Mandaue City', '25°C', '50%', 'Asia/Manila', 'Open-Meteo'])
+    assert len(requests) == 1 and requests[0][0] == 'weather'
+    assert requests[0][1]['latitude'] == place['latitude'] and 'query' not in requests[0][1]
+    async def unavailable(*args, **kwargs):
+        raise ValueError('private diagnostic')
+    monkeypatch.setattr(Information, 'fetch', unavailable)
+    await client.post('/api/information/settings', headers=headers, json=settings)
+    assert 'try again' in await ask('Weather today')
+    assert calls == before

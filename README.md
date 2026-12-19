@@ -6,6 +6,9 @@ A local browser assistant for Arch Linux and Hyprland. Hermes Agent runs the con
 
 ## Changes on 20 December 2026
 
+- **Browser access** no longer requires copying a pairing token. Your local browser connects automatically. On the LAN, request access and approve it on the Jarvis desktop.
+- **Weather in cloud chat** uses the saved city directly. Try “What’s the weather today in Mandaue City, Cebu?” With Mandaue saved, Jarvis recognizes “Mandawi City” as a transcription of Mandaue. Only saved coordinates and forecast parameters go to Open-Meteo. The cloud model receives neither the weather request nor the report. To change the city, use **Settings → Location & internet**. Enable internet lookups and choose Auto or Web for weather in local chat.
+
 - **Cloud chat** shows text as Hermes receives it. Speech, replay and history use the completed reply. To shorten startup, Jarvis prepares one unused Hermes process after loading a cloud catalog or completing a cloud reply. It expires after 60 seconds of inactivity. On this PC the waiting process used about 173 MiB of RAM.
 - **Maps in chat** work on the dashboard and in immersive mode. Enable internet lookups in **Settings → Location & internet**. Try “Open the map”, “Show me Cebu City on the map” or “Directions from Mandaue City to Mactan Airport”. Choose a match if several places appear. With a local model, use Auto or Web for map requests.
 - In cloud chat, Jarvis handles recognized map commands directly. The AI provider receives neither the command nor the result. Place searches use OpenStreetMap and driving routes use OSRM. Jarvis asks you to confirm the saved city centre before routing from it. It does not track GPS.
