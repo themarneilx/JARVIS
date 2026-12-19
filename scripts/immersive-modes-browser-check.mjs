@@ -1,5 +1,5 @@
 import { chromium } from '../frontend/node_modules/playwright-core/index.mjs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 // Transcripts, VAD and chat are fixtures; browser capture/rendering/layout are real.
@@ -60,8 +60,7 @@ function bounded(layout, wide = false) {
 }
 try {
   await page.goto('http://127.0.0.1:8787');
-  await page.getByLabel('Local pairing token').fill((await readFile('.runtime/login.token', 'utf8')).trim());
-  await page.getByRole('button', { name: 'Connect local session' }).click(); await page.getByTestId('core-stage').waitFor();
+   await page.getByTestId('core-stage').waitFor();
   await page.evaluate(() => window.__coreCanvas = document.querySelector('[data-testid=core-stage] canvas'));
   await enter(); await alwaysReady();
   const mode = page.getByRole('switch', { name: 'Wake phrase only in immersive mode' });

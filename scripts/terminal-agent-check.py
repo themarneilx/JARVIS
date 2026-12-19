@@ -18,7 +18,7 @@ async def main():
     agent=HermesClient(settings)
     owned=[]
     async with httpx.AsyncClient(base_url=origin,trust_env=False,timeout=180) as client:
-        result=await client.post('/api/auth/login',headers={'origin':origin},json={'token':settings.login_token})
+        result=await client.post('/api/auth/login',headers={'origin': origin, 'sec-fetch-site': 'same-origin'}, json={'method': 'resume'})
         result.raise_for_status()
         headers={'origin':origin,'x-csrf-token':result.json()['csrf']}
         policy=(await client.get('/api/desktop/settings')).json()

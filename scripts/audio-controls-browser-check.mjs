@@ -1,5 +1,5 @@
 import { chromium } from '../frontend/node_modules/playwright-core/index.mjs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 // Synthetic capture and speech fixtures verify app controls, not audio hardware.
@@ -54,8 +54,7 @@ const muted = (key, value) => page.waitForFunction(({ key, value }) => JSON.pars
 const streamsStopped = () => page.waitForFunction(() => window.__streams.every(stream => stream.getTracks().every(track => track.readyState === 'ended')));
 try {
   await page.goto('http://127.0.0.1:8787');
-  await page.getByLabel('Local pairing token').fill((await readFile('.runtime/login.token', 'utf8')).trim());
-  await page.getByRole('button', { name: 'Connect local session' }).click(); await page.getByTestId('core-stage').waitFor();
+   await page.getByTestId('core-stage').waitFor();
   const initial = await prefs();
   const mic = page.getByRole('button', { name: 'Hold microphone to speak', exact: true });
   await mic.focus(); await page.keyboard.down('Space');

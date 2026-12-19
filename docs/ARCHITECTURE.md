@@ -36,6 +36,15 @@ Hermes native `register(ctx)` plugin tools retrieve backend telemetry, read boun
 
 The installed Hermes 1.0.7 (commit 364f6582025d4c9c85690e1030924699f175b02d) supports authenticated Chat Completions, named tool-progress events, session continuation, runs and cancellation. Its discovery endpoint returns `{object:"list",data:[...]}`. A streaming completion's `chatcmpl-*` identifier is also its run identifier. Only `finish_reason=stop` counts as a completed response; failures and interrupted turns retire the local session. Progressive tool disclosure is disabled. The backend selects a subset of the reviewed tools from the current user message. The native request middleware sends only those schemas to the local model and restricts online parameters to the requested categories. General questions default to no tools and use a lower sampling temperature for factual prompts. The telemetry overview summarizes services/applications instead of injecting their complete inventories; an explicit section retrieves detail.
 
+## Browser sessions
+
+The initial same-origin login POST attempts to resume an existing HttpOnly
+session. A direct loopback connection from the same Linux account can start a
+new session automatically. Otherwise the browser must request an explicit
+desktop decision. The server only issues a session on approval. LAN sessions
+always require this approval on first access. No shared browser password file
+is used. The browser stores a lock flag to avoid automatic reconnect on reload.
+
 ## Optional cloud chat
 
 The Ollama profile and authenticated gateway above remain the default. The
@@ -208,7 +217,7 @@ table. Native Hermes remains the transcript and reasoning runtime.
 
 The launchers set `HERMES_HOME` to `hermes/runtime`. This dedicated home contains the actual SOUL.md and Hermes memories. The project template by itself is not an active identity. `bash scripts/hermes.sh cli` uses the same home as the API. A plain globally installed `hermes` command may use another home and is not claimed to share this identity.
 
-Launch validation refuses inherited global homes and symlinked identity/configuration/memory. The foreground supervisor starts or validates the local Hermes API, starts the backend, serves the frontend, opens the browser and prints the local pairing token in one terminal. It stops only its owned children on exit; reusing a verified existing gateway does not transfer ownership. The explicit stop command checks recorded process command lines and working directories before sending SIGTERM.
+Launch validation refuses inherited global homes and symlinked identity/configuration/memory. The foreground supervisor starts or validates the local Hermes API, starts the backend, serves the frontend, opens the browser and keeps both processes in one terminal. It stops only its owned children on exit; reusing a verified existing gateway does not transfer ownership. The explicit stop command checks recorded process command lines and working directories before sending SIGTERM.
 
 The native API advertises `memory_write_api:false`. An isolated subprocess bridge uses the installed `tools.memory_tool.load_on_disk_store` and `apply_memory_pending` functions used by Hermes' own approval implementation. This is a version-sensitive Python compatibility boundary, not an invented public REST endpoint. It must be verified against the installed source before upgrades. It uses native locks, size limits, threat checks, entry pinning and persistence, and never rewrites MEMORY.md itself.
 

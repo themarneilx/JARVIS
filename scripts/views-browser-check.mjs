@@ -1,5 +1,5 @@
 import { chromium } from '../frontend/node_modules/playwright-core/index.mjs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 // Live public providers; synthetic microphone and local transcription fixture for UI lifecycle only.
 const root=process.cwd();
@@ -15,7 +15,7 @@ await page.addInitScript(()=>{
  AnalyserNode.prototype.getFloatTimeDomainData=function(a){sample.call(this,a);if(window.__wakeLevel)a.fill(window.__wakeLevel);};
 });
 try{
- await page.goto('http://127.0.0.1:8787');await page.getByLabel('Local pairing token').fill((await readFile(root+'/.runtime/login.token','utf8')).trim());await page.getByRole('button',{name:'Connect local session'}).click();await page.getByTestId('core-stage').waitFor();
+ await page.goto('http://127.0.0.1:8787');await page.getByTestId('core-stage').waitFor();
  const coreBefore=await page.getByTestId('core-stage').boundingBox();
  await page.locator('.messages').evaluate(e=>{const long=document.createElement('div');long.textContent=('A long conversation entry. ').repeat(2500);e.append(long)});
  const coreAfter=await page.getByTestId('core-stage').boundingBox();assert(Math.abs(coreBefore.y-coreAfter.y)<1);assert(Math.abs(coreBefore.height-coreAfter.height)<1);

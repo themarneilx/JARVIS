@@ -45,56 +45,41 @@ function loadPreferences() {
     matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
 }
+const LOCK_KEY = "jarvis.locked";
+type BrowserSession = { csrf: string } | { approval_required: true };
+
 function Login({ done }: { done: () => void }) {
-  const [token, setToken] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+  const [reference, setReference] = useState("");
+  const [error, setError] = useState("");
+  const desktop = ["127.0.0.1", "localhost"].includes(location.hostname);
+  async function connect() {
+    const id = crypto.randomUUID().slice(0, 8).toUpperCase();
+    setError("");
+    setReference(id);
+    try {
+      const result = await post<{ csrf: string }>("/auth/login", { method: "request", reference: id });
+      setCsrf(result.csrf);
+      localStorage.removeItem(LOCK_KEY);
+      done();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Connection failed. Try again.");
+      setReference("");
+    }
+  }
   return (
     <div className="pairing">
-      <div className="pairing-symbol">
-        <Icon name="core" size={52} />
-      </div>
-      <div className="small-label">LOCAL COMMAND CENTER</div>
+      <div className="pairing-symbol"><Icon name="core" size={52} /></div>
+      <div className="small-label">{desktop ? "LOCAL COMMAND CENTER" : "PRIVATE NETWORK"}</div>
       <h1>J.A.R.V.I.S.</h1>
-      <p>Pair this browser with your local assistant.</p>
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setBusy(true);
-          try {
-            const r = await post<{ csrf: string }>("/auth/login", { token });
-            setCsrf(r.csrf);
-            setToken("");
-            done();
-          } catch (e) {
-            setError(String(e));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label htmlFor="pairing-token">Local pairing token</label>
-        <input
-          id="pairing-token"
-          type="password"
-          autoComplete="off"
-          value={token}
-          onChange={(e) => setToken(e.target.value)}
-          required
-        />
-        <button className="primary" disabled={busy}>
-          {busy ? "Connecting…" : "Connect local session"}
-        </button>
-      </form>
-      <p className="muted">
-        Read the pairing token with <code>bash scripts/token.sh</code> in the
-        project terminal. It remains on this machine.
-      </p>
-      {error ? (
-        <p role="alert" className="warning">
-          {error}
-        </p>
-      ) : null}
+      {reference ? (
+        <p role="status">Approve the request marked <strong>{reference}</strong> on the Jarvis PC within one minute.</p>
+      ) : (
+        <p>{desktop ? "Connect using your Linux desktop session." : "Approve this browser on the Jarvis PC to access your command center."}</p>
+      )}
+      <button className="primary" disabled={!!reference} onClick={connect}>
+        {reference ? "Waiting for approval…" : desktop ? "Reconnect" : "Request access"}
+      </button>
+      {error && <p role="alert" className="warning">{error}</p>}
     </div>
   );
 }
@@ -410,9 +395,17 @@ export default function App() {
       setError(String(e));
     }
   }, []);
+  const sessionChecked = useRef(false);
   useEffect(() => {
-    void api<{ csrf: string }>("/auth/session")
+    if (sessionChecked.current) return;
+    sessionChecked.current = true;
+    if (localStorage.getItem(LOCK_KEY)) {
+      setChecking(false);
+      return;
+    }
+    void post<BrowserSession>("/auth/login", { method: "resume" })
       .then((r) => {
+        if (!("csrf" in r)) return;
         setCsrf(r.csrf);
         setAuthenticated(true);
       })
@@ -759,10 +752,14 @@ export default function App() {
     abort.current?.abort();
     setCloud(null);
     if (cloud) newSession();
+    localStorage.setItem(LOCK_KEY, "1");
+    setChecking(true);
     setAuthenticated(false);
     await stopping;
     await post("/auth/logout", {}).catch(() => {});
+    setCsrf("");
     setMessages([]);
+    setChecking(false);
   }
   if (checking)
     return (

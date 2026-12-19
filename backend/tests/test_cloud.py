@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 
 from app import cloud
+from browser_session import sign_in
 from app.config import Settings
 from app.main import create_app
 
@@ -32,7 +33,7 @@ def anyio_backend():
 
 
 async def login(client, origin=ORIGIN):
-    reply = await client.post('/api/auth/login', headers={'origin': origin}, json={'token': 'l'*40})
+    reply = await sign_in(client)
     return {'origin': origin, 'x-csrf-token': reply.json()['csrf']}
 
 
@@ -68,7 +69,7 @@ async def web(tmp_path, monkeypatch):
     monkeypatch.setattr(cloud, 'reply_frames', replies)
     monkeypatch.setattr(cloud, 'worker', fake)
     monkeypatch.setattr(cloud, 'saved_accounts', lambda _: {p:True for p in ['openai-api','openai-codex','anthropic']})
-    app = create_app(Settings(state_dir=tmp_path, login_token='l'*40))
+    app = create_app(Settings(state_dir=tmp_path))
     async with AsyncClient(transport=ASGITransport(app=app), base_url=ORIGIN) as client:
         yield client, calls
 
@@ -119,8 +120,8 @@ async def test_private_thread_is_bound_to_browser_and_model(web):
 @pytest.mark.anyio
 async def test_no_lan_cloud(tmp_path):
     origin = 'https://192.168.40.25:8787'
-    app = create_app(Settings(state_dir=tmp_path, login_token='l'*40, lan_mode=True, lan_host='192.168.40.25'))
-    async with AsyncClient(transport=ASGITransport(app=app), base_url=origin) as client:
+    app = create_app(Settings(state_dir=tmp_path, lan_mode=True, lan_host='192.168.40.25'))
+    async with AsyncClient(transport=ASGITransport(client=('192.168.40.30', 5555), app=app), base_url=origin) as client:
         headers = await login(client, origin)
         for path, body in [('models', {'provider':'openai-api'}), ('chat', PROMPT), ('profile', {'provider':PROMPT['provider'], 'model':PROMPT['model']}), ('codex-usage', {})]:
             assert (await client.post('/api/cloud/'+path, json=body, headers=headers)).status_code == 403
@@ -209,7 +210,7 @@ async def test_reviewed_cloud_profile_is_read_only_and_bound_to_model_and_conten
     async def bridge(payload):
         assert payload == {'action':'read'}
         return native
-    app = create_app(Settings(state_dir=tmp_path, hermes_home=home, login_token='l'*40), memory_bridge=bridge)
+    app = create_app(Settings(state_dir=tmp_path, hermes_home=home), memory_bridge=bridge)
     async with AsyncClient(transport=ASGITransport(app=app), base_url=ORIGIN) as client:
         headers = await login(client)
         async def post(route, body):

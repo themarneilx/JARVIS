@@ -1,11 +1,9 @@
 import {chromium} from '../frontend/node_modules/playwright-core/index.mjs'
-import {readFile,writeFile} from 'node:fs/promises'
+import {writeFile} from 'node:fs/promises'
 const browser=await chromium.connectOverCDP('http://127.0.0.1:9223')
 const page=await browser.newPage()
 try{
  await page.goto('http://127.0.0.1:8787')
- await page.getByLabel('Local pairing token',{exact:true}).fill((await readFile('.runtime/login.token','utf8')).trim())
- await page.getByRole('button',{name:'Connect local session'}).click()
  await page.getByTestId('core-stage').waitFor()
  const result=await page.evaluate(async()=>{
   const {csrf}=await (await fetch('/api/auth/session')).json()

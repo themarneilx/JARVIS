@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .config import Settings, ROOT
+from .local_login import browser_address, local_browser, DesktopApproval
 from .permissions import ActionPolicy, ApprovalStore, execute as execute_desktop
 from .hermes_maintenance import update_command
 from .provider_accounts import account_command, saved_accounts
@@ -67,8 +68,12 @@ INTERNAL_TOOLS = {
 class StrictModel(BaseModel):
     model_config=ConfigDict(extra='forbid')
 
-class Login(StrictModel):
-    token: str = Field(max_length=200)
+class ResumeBrowser(StrictModel):
+    method: Literal['resume']
+
+class RequestAccess(StrictModel):
+    method: Literal['request']
+    reference: str = Field(pattern=r'^[A-F0-9]{8}$')
 
 class Chat(StrictModel):
     text: str = Field(min_length=1,max_length=16000)
@@ -194,7 +199,7 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
             'now':datetime.now(ZoneInfo(information.config.timezone)).isoformat(),
             'location_label':information.config.location.name if information.config.location else ''}
     sessions={}
-    attempts=[]
+    desktop_approval = DesktopApproval()
     active={}
     chat_lock=asyncio.Lock()
     desktop_request_lock=asyncio.Lock()
@@ -346,6 +351,8 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request, exc):
+        if request.url.path == '/api/auth/login':
+            return JSONResponse({'detail': 'Invalid browser sign-in request.'}, 422)
         if request.url.path.startswith('/api/cloud/'):
             return JSONResponse({'detail': 'Invalid cloud model or conversation request.'}, 422)
         if request.url.path == '/api/accounts':
@@ -368,12 +375,20 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
     async def health(): return {'status':'ok','application':'J.A.R.V.I.S.'}
 
     @app.post('/api/auth/login')
-    async def login(body:Login):
-        now=time.time()
-        attempts[:]=[t for t in attempts if now-t<60]
-        if len(attempts)>=8: raise HTTPException(429,'Too many pairing attempts; wait one minute')
-        attempts.append(now)
-        if not token_matches(body.token,settings.login_token): raise HTTPException(401,'Invalid local pairing token')
+    async def login(body: ResumeBrowser | RequestAccess, request: Request):
+        address = browser_address(request, settings)
+        if isinstance(body, ResumeBrowser):
+            owner = hashlib.sha256(request.cookies.get('jarvis_session', '').encode()).hexdigest()
+            existing = sessions.get(owner)
+            if existing and existing['expires'] > time.time():
+                return {'csrf': existing['csrf']}
+        if not await asyncio.to_thread(local_browser, request, settings):
+            if isinstance(body, ResumeBrowser):
+                return {'approval_required': True}
+            await desktop_approval.confirm(address, body.reference)
+            if await request.is_disconnected():
+                raise HTTPException(409, 'Browser disconnected. Request access again.')
+        now = time.time()
         raw=secrets.token_urlsafe(40); csrf=secrets.token_urlsafe(32)
         sessions[hashlib.sha256(raw.encode()).hexdigest()]={'csrf':csrf,'expires':now+43200}
         response=JSONResponse({'csrf':csrf})

@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import httpx,pytest
+from browser_session import sign_in
 from app.config import Settings
 from app.main import create_app
 from app.desktop_apps import DesktopApps
@@ -30,12 +31,12 @@ def configured(tmp_path,monkeypatch):
     return tmp_path,catalog,calls,apps
 
 async def pair(client):
-    response=await client.post('/api/auth/login',json={'token':'l'*40},headers={'origin':'http://127.0.0.1:8787'})
+    response=await sign_in(client)
     return {'origin':'http://127.0.0.1:8787','x-csrf-token':response.json()['csrf']}
 
 async def test_home_and_app_apis_enforce_scope_and_browsers_cannot_supply_arguments(configured):
     root,catalog,calls,apps=configured
-    app=create_app(Settings(state_dir=root/'state',login_token='l'*40,plugin_token='p'*40))
+    app=create_app(Settings(state_dir=root/'state',plugin_token='p'*40))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://127.0.0.1:8787') as client:
         assert (await client.get('/api/applications')).status_code==401
         headers=await pair(client)
@@ -59,7 +60,7 @@ async def test_home_and_app_apis_enforce_scope_and_browsers_cannot_supply_argume
 
 async def test_stale_application_descriptor_cannot_execute(configured):
     root,catalog,calls,apps=configured
-    app=create_app(Settings(state_dir=root/'state',login_token='l'*40))
+    app=create_app(Settings(state_dir=root/'state'))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://127.0.0.1:8787') as client:
         headers=await pair(client)
         identifier=catalog.list()['applications'][0]['id']
@@ -82,7 +83,7 @@ async def test_private_file_context_blocks_agent_outbound_queries_across_turns(c
             self.statuses.append(response.status_code)
             yield {'type':'done'}
     agent=Agent()
-    app=create_app(Settings(state_dir=root/'state',login_token='l'*40,plugin_token='p'*40),hermes=agent)
+    app=create_app(Settings(state_dir=root/'state',plugin_token='p'*40),hermes=agent)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://127.0.0.1:8787') as client:
         agent.client=client;headers=await pair(client)
         assert (await client.post('/api/information/settings',json={'enabled':True},headers=headers)).status_code==200

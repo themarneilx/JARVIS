@@ -1,6 +1,5 @@
 import { chromium } from "../frontend/node_modules/playwright-core/index.mjs";
 import {
-  readFile,
   writeFile,
   mkdtemp,
   copyFile,
@@ -211,10 +210,6 @@ try {
     };
   }, process.argv.includes("--voice-controls"));
   await page.goto(origin);
-  await page
-    .getByLabel("Local pairing token")
-    .fill((await readFile(qaState + "/login.token", "utf8")).trim());
-  await page.getByRole("button", { name: "Connect local session" }).click();
   await page.getByTestId("core-stage").waitFor();
   await deferReviews();
   if (process.argv.includes('--terminal')) {

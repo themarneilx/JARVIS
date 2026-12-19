@@ -39,7 +39,6 @@ class Settings:
     hermes_python: str = field(default_factory=lambda: os.getenv('HERMES_PYTHON', ''))
     hermes_source: str = field(default_factory=lambda: os.getenv('HERMES_SOURCE', ''))
     ollama_url: str = field(default_factory=lambda: os.getenv('OLLAMA_URL', 'http://127.0.0.1:11434'))
-    login_token: str = ''
     plugin_token: str = ''
     origins: tuple[str, ...] = field(default_factory=lambda: tuple(os.getenv('JARVIS_ORIGINS', 'http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:8787,http://localhost:8787').split(',')))
     services: tuple[str, ...] = field(default_factory=lambda: tuple(x for x in os.getenv('JARVIS_APPROVED_USER_SERVICES','').split(',') if x))
@@ -79,7 +78,6 @@ class Settings:
             raise ValueError('Choose a dedicated private application state subdirectory')
         self.state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.state_dir.chmod(0o700)
-        self.login_token = self.login_token or private_secret(self.state_dir / 'login.token')
         self.plugin_token = self.plugin_token or private_secret(self.state_dir / 'plugin.token')
         if not self.hermes_key:
             key_file = self.state_dir / 'hermes.token'

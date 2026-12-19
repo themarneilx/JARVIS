@@ -1,6 +1,7 @@
 import asyncio,json
 import httpx
 import pytest
+from browser_session import sign_in
 from app.config import Settings
 from app.hermes import HermesClient,HermesError
 from app.main import create_app
@@ -33,11 +34,11 @@ def test_old_session_cannot_relabel_its_memory_epoch(tmp_path):
         async def stop(self,run):return True
         async def stream(self,*args):yield {'type':'done'}
     async def run():
-        settings=Settings(state_dir=tmp_path,login_token='test-login')
+        settings=Settings(state_dir=tmp_path)
         app=create_app(settings,hermes=Agent())
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://127.0.0.1:8787') as c:
             origin={'origin':'http://127.0.0.1:8787'}
-            login=await c.post('/api/auth/login',json={'token':'test-login'},headers=origin)
+            login=await sign_in(c)
             headers={**origin,'x-csrf-token':login.json()['csrf']}
             result=await c.post('/api/chat',json={'text':'hello'},headers=headers)
             frames=[json.loads(s[6:]) for s in result.text.splitlines() if s.startswith('data: ')]

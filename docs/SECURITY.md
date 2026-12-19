@@ -64,7 +64,21 @@ source links open HTTPS pages with noopener/noreferrer; images/raw HTML remain
 suppressed. Stock data is an unofficial last-trade feed and FX is daily reference
 data, not execution/trading functionality. Provider failures fail explicitly.
 
-Pair a browser using a randomly generated private local token. The backend sets an HttpOnly, SameSite=Strict session cookie (12-hour lifetime, revoked on app restart or logout). The cookie is Secure in HTTPS LAN mode and not Secure only in the default loopback HTTP mode. State-changing browser requests require an exact allowed Origin, a valid session and its CSRF token. Host checks reject DNS rebinding. Request sizes, audio signatures/duration, structured arguments and exact service allowlists are independently validated. External Markdown images and raw HTML are suppressed. Backend errors do not return upstream authentication material. Browser bundles contain no Hermes bearer or plugin credential.
+Browser login checks a same-origin POST, Host, Origin and Fetch Metadata.
+On loopback the server checks both TCP endpoints in Linux procfs and compares
+the client socket UID with the Jarvis process UID. Any process running as this
+user is trusted locally. Keep the local endpoint off reverse proxies and SSH
+forwards, which could appear as a local process. Lock the OS session when away.
+The app lock revokes the session and pauses reconnect in this browser.
+
+LAN, development proxy and unverified local connections require a separate
+Zenity confirmation on the host desktop. The IP comes from the peer. The
+eight-character reference is for visual comparison only. It cannot grant
+access. Only one dialog can be pending, requests are rate-limited and the
+default is denial after 60 seconds. No remembered LAN grant survives a restart.
+The old login.token file grants no access.
+
+The backend sets an HttpOnly, SameSite=Strict session cookie (12-hour lifetime, revoked on app restart or logout). The cookie is Secure in HTTPS LAN mode and not Secure only in the default loopback HTTP mode. State-changing browser requests require an exact allowed Origin, a valid session and its CSRF token. Host checks reject DNS rebinding. Request sizes, audio signatures/duration, structured arguments and exact service allowlists are independently validated. External Markdown images and raw HTML are suppressed. Backend errors do not return upstream authentication material. Browser bundles contain no Hermes bearer or plugin credential.
 
 The plugin credential can only access `/api/internal` diagnostics/request endpoints.
 Browser credentials cannot be replaced with that bearer. The model cannot resolve
@@ -144,7 +158,7 @@ review. HTTP validation details expose messages, not input values or credentials
 
 The dedicated Hermes profile must explicitly select only jarvis_desktop and no_mcp, have no cloud fallback providers, use the configured local Ollama endpoint and load only the reviewed plugin. The backend checks this profile in addition to API discovery because current Hermes discovery omits default MCP servers. Changes to that profile outside this application require restarting/reviewing the runtime; the preflight is defense in depth, not an OS sandbox against the local account owner deliberately replacing a running Hermes process.
 
-Launcher validation rejects global HERMES_HOME redirects and symlinked profile identity/configuration/memory. The supervisor prints the local pairing token in the foreground launch unless --no-token is supplied; the optional systemd example suppresses it and browser opening. Process shutdown checks a recorded PID's exact runtime module and workspace. Preflight requires an explicitly configured local 64K model default and refuses remote-model metadata. The Ollama metadata client is separate from the authenticated Hermes client, preventing upstream bearer reuse.
+Launcher validation rejects global HERMES_HOME redirects and symlinked profile identity/configuration/memory. The supervisor never prints sign-in credentials. The optional systemd example suppresses browser opening. Process shutdown checks a recorded PID's exact runtime module and workspace. Preflight requires an explicitly configured local 64K model default and refuses remote-model metadata. The Ollama metadata client is separate from the authenticated Hermes client, preventing upstream bearer reuse.
 
 Provider setup requires a paired loopback browser. Only provider and action
 enums are accepted. The CSRF-protected POST opens a fixed Kitty runner that

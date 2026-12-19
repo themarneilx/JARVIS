@@ -3,6 +3,7 @@ import json
 import httpx
 import pytest
 
+from browser_session import sign_in
 from app.config import Settings
 from app.hermes import HermesClient, chat_online_kinds
 from app.information import Information, OnlineSettings
@@ -68,9 +69,9 @@ async def test_local_mode_denies_plugin_egress_and_web_needs_browser_consent(tmp
             yield {'type': 'done'}
 
     origin = 'http://127.0.0.1:8787'
-    app = create_app(Settings(state_dir=tmp_path, login_token='l'*40, plugin_token='p'*40), hermes=ProbeAgent())
+    app = create_app(Settings(state_dir=tmp_path, plugin_token='p'*40), hermes=ProbeAgent())
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin) as client:
-        login = await client.post('/api/auth/login', json={'token': 'l'*40}, headers={'Origin': origin})
+        login = await sign_in(client)
         headers = {'Origin': origin, 'X-CSRF-Token': login.json()['csrf']}
         async def turn(mode, text='Who is the current CEO of Apple?'):
             return await client.post('/api/chat', json={'text': text, 'answer_mode': mode}, headers=headers)

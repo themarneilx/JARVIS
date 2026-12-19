@@ -2,13 +2,14 @@ import time
 from pathlib import Path
 import pytest
 from httpx import AsyncClient, ASGITransport
+from browser_session import sign_in
 from app.config import Settings
 from app.main import create_app
 from app.permissions import ActionPolicy, ApprovalStore
 
 @pytest.fixture
 def app(tmp_path):
-    return create_app(Settings(state_dir=tmp_path, login_token="l" * 40, plugin_token="p" * 40))
+    return create_app(Settings(state_dir=tmp_path, plugin_token="p" * 40))
 
 @pytest.fixture
 def anyio_backend():
@@ -23,7 +24,7 @@ async def client(app):
 
 @pytest.fixture
 async def auth(client):
-    r = await client.post('/api/auth/login', json={'token': 'l' * 40}, headers={'origin': 'http://127.0.0.1:8787'})
+    r = await sign_in(client)
     assert r.status_code == 200
     return {'origin': 'http://127.0.0.1:8787', 'x-csrf-token': r.json()['csrf']}
 
@@ -56,10 +57,10 @@ async def test_bad_host(app):
         assert (await client.get('/api/health')).status_code == 400
 
 async def test_lan_host_and_origin_are_exact_and_cookie_is_secure(tmp_path):
-    settings = Settings(state_dir=tmp_path, login_token='l'*40, lan_mode=True, lan_host='192.168.40.25')
+    settings = Settings(state_dir=tmp_path, lan_mode=True, lan_host='192.168.40.25')
     app = create_app(settings)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url='https://192.168.40.25:8787') as client:
-        accepted = await client.post('/api/auth/login', json={'token':'l'*40}, headers={'origin':'https://192.168.40.25:8787'})
+    async with AsyncClient(transport=ASGITransport(client=('192.168.40.30', 5555), app=app), base_url='https://192.168.40.25:8787') as client:
+        accepted = await sign_in(client)
         assert accepted.status_code == 200
         assert accepted.headers['set-cookie'].lower().find('secure') >= 0
         rejected = await client.post('/api/auth/login', json={'token':'l'*40}, headers={'origin':'https://192.168.40.26:8787'})
@@ -91,9 +92,9 @@ async def test_hermes_update_opens_fixed_terminal_only_for_paired_local_browser(
 async def test_hermes_update_refuses_lan_even_with_valid_session(tmp_path, monkeypatch):
     monkeypatch.setattr('app.main.execute_desktop', lambda _: pytest.fail('Launched from LAN'))
     origin = 'https://192.168.40.25:8787'
-    settings = Settings(state_dir=tmp_path, login_token='l'*40, lan_mode=True, lan_host='192.168.40.25')
-    async with AsyncClient(transport=ASGITransport(app=create_app(settings)), base_url=origin) as client:
-        login = await client.post('/api/auth/login', json={'token': 'l'*40}, headers={'Origin': origin})
+    settings = Settings(state_dir=tmp_path, lan_mode=True, lan_host='192.168.40.25')
+    async with AsyncClient(transport=ASGITransport(client=('192.168.40.30', 5555), app=create_app(settings)), base_url=origin) as client:
+        login = await sign_in(client)
         assert login.status_code == 200
         headers = {'Origin': origin, 'X-CSRF-Token': login.json()['csrf']}
         assert (await client.post('/api/maintenance/hermes-update', headers=headers, json={})).status_code == 403
@@ -138,9 +139,9 @@ async def test_unsafe_agent_unavailable(client, auth):
     r=await client.post('/api/chat',json={'text':'hello'},headers=auth)
     assert r.status_code == 503
 
-async def test_non_ascii_pairing_input_is_rejected_cleanly(client):
+async def test_obsolete_token_login_is_rejected(client):
     response=await client.post('/api/auth/login',json={'token':'é'*40},headers={'origin':'http://127.0.0.1:8787'})
-    assert response.status_code==401
+    assert response.status_code==422
 
 
 async def test_account_setup_is_loopback_only_and_accepts_no_keys(client, auth, monkeypatch):
@@ -166,9 +167,9 @@ async def test_account_setup_is_loopback_only_and_accepts_no_keys(client, auth, 
 
 async def test_no_account_access_from_lan(tmp_path):
     origin = 'https://192.168.40.25:8787'
-    settings = Settings(state_dir=tmp_path, login_token='l'*40, lan_mode=True, lan_host='192.168.40.25')
-    async with AsyncClient(transport=ASGITransport(app=create_app(settings)), base_url=origin) as client:
-        login = await client.post('/api/auth/login', json={'token': 'l'*40}, headers={'Origin': origin})
+    settings = Settings(state_dir=tmp_path, lan_mode=True, lan_host='192.168.40.25')
+    async with AsyncClient(transport=ASGITransport(client=('192.168.40.30', 5555), app=create_app(settings)), base_url=origin) as client:
+        login = await sign_in(client)
         headers = {'Origin': origin, 'X-CSRF-Token': login.json()['csrf']}
         assert (await client.get('/api/accounts')).status_code == 403
         assert (await client.post('/api/accounts', headers=headers, json={'provider':'anthropic','action':'connect'})).status_code == 403
@@ -202,8 +203,8 @@ async def test_non_action_chat_cannot_submit_native_proposals(tmp_path):
                 assert r.status_code == 403
             yield {'type':'done'}
     origin = 'http://127.0.0.1:8787'
-    app = create_app(Settings(state_dir=tmp_path, login_token='l'*40, plugin_token='p'*40), hermes=Agent())
+    app = create_app(Settings(state_dir=tmp_path, plugin_token='p'*40), hermes=Agent())
     async with AsyncClient(transport=ASGITransport(app=app), base_url=origin) as client:
-        login = await client.post('/api/auth/login', json={'token': 'l'*40}, headers={'Origin': origin})
+        login = await sign_in(client)
         headers = {'Origin': origin, 'X-CSRF-Token': login.json()['csrf']}
         assert (await client.post('/api/chat', headers=headers, json={'text':'17 times 23'})).status_code == 200

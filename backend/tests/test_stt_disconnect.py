@@ -5,6 +5,7 @@ import sys
 import httpx
 import pytest
 
+from browser_session import sign_in
 from app.config import Settings
 from app.main import create_app
 from app.stt import LocalSTT
@@ -31,11 +32,11 @@ while header:=sys.stdin.buffer.read(4):
         workers.append(self.proc)
     monkeypatch.setattr(LocalSTT,'start',start)
     async def run():
-        app=create_app(Settings(state_dir=tmp_path,login_token='test'))
+        app=create_app(Settings(state_dir=tmp_path))
         origin={'origin':'http://127.0.0.1:8787'}
         transport=httpx.ASGITransport(app)
         async with httpx.AsyncClient(transport=transport,base_url='http://127.0.0.1:8787') as client:
-            login=await client.post('/api/auth/login',json={'token':'test'},headers=origin)
+            login=await sign_in(client)
             headers={**origin,'x-csrf-token':login.json()['csrf'],'content-type':'audio/webm'}
             raw=b'\x1aE\xdf\xa3fixture'
             incoming=asyncio.Queue()
@@ -54,7 +55,7 @@ while header:=sys.stdin.buffer.read(4):
                 if mode=='disconnect': await incoming.put({'type':'http.disconnect'})
                 else:
                     async with httpx.AsyncClient(transport=transport,base_url='http://127.0.0.1:8787') as other:
-                        login2=await other.post('/api/auth/login',json={'token':'test'},headers=origin)
+                        login2=await sign_in(other)
                         await other.post('/api/auth/logout',headers={**origin,'x-csrf-token':login2.json()['csrf']})
                     assert workers[0].returncode is None
                     logout=await client.post('/api/auth/logout',headers={**origin,'x-csrf-token':login.json()['csrf']})
@@ -62,7 +63,7 @@ while header:=sys.stdin.buffer.read(4):
                 await asyncio.wait_for(workers[0].wait(),2)
                 await asyncio.wait_for(request,2)
                 assert workers[0].returncode is not None
-                login=await client.post('/api/auth/login',json={'token':'test'},headers=origin)
+                login=await sign_in(client)
                 response=await client.post('/api/audio/transcribe',content=raw,headers={**headers,'x-csrf-token':login.json()['csrf']})
                 assert response.json()['text']=='Ready'
             finally:

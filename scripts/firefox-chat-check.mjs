@@ -1,5 +1,5 @@
 import {spawn} from 'node:child_process'
-import {readFile,writeFile} from 'node:fs/promises'
+import {writeFile} from 'node:fs/promises'
 
 const binary=process.argv.includes('--zen')?'/var/lib/flatpak/app/app.zen_browser.zen/x86_64/stable/active/files/zen/zen':process.env.JARVIS_BROWSER_BINARY||'/usr/bin/firefox'
 const reducedMotion=!process.argv.includes('--motion')
@@ -26,12 +26,9 @@ try{
  const deferReviews=async()=>{for(let i=0;i<5;i++){await delay(250);await evaluate(`document.querySelector('dialog[open] button[aria-label="Review later"]')?.click()`);}}
  await evaluate(`localStorage.setItem('jarvis.preferences.v3',JSON.stringify({autoSpeak:false,voice:false,reducedMotion:arguments[0]})); location.reload();`,[reducedMotion])
  await delay(1000)
- const token=(await readFile('.runtime/login.token','utf8')).trim()
- await evaluate(`const element=document.querySelector('input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(element,arguments[0]);element.dispatchEvent(new Event('input',{bubbles:true}));`,[token])
- await evaluate(`document.querySelector('form').requestSubmit();`)
  for(let i=0;i<60;i++){if(await evaluate(`return !!document.querySelector('#instruction')`))break;await delay(150)}
  const paired=await evaluate(`return !!document.querySelector('#instruction')`)
- if(!paired)throw new Error('Firefox pairing did not complete')
+ if(!paired)throw new Error('Firefox desktop sign-in did not complete')
  await deferReviews()
  const result=skipWire?null:await call(path+'/execute/async',{script:`const done=arguments[arguments.length-1];(async()=>{
   const {csrf}=await(await fetch('/api/auth/session')).json();

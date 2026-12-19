@@ -1,5 +1,5 @@
 import {chromium} from '../frontend/node_modules/playwright-core/index.mjs'
-import {readFile,writeFile} from 'node:fs/promises'
+import {writeFile} from 'node:fs/promises'
 const browser=await chromium.connectOverCDP('http://127.0.0.1:9223')
 const page=await browser.newPage({viewport:{width:1512,height:982}})
 const artifacts=[]
@@ -26,8 +26,6 @@ try{
   }
  })
  await page.goto('http://127.0.0.1:8787')
- await page.getByLabel('Local pairing token',{exact:true}).fill((await readFile('.runtime/login.token','utf8')).trim())
- await page.getByRole('button',{name:'Connect local session'}).click()
  await page.getByTestId('core-stage').waitFor()
  await page.getByRole('textbox',{name:'Your instruction',exact:true}).fill('Jarvis, say exactly: At your service, sir. All systems await your instruction.')
  await page.getByRole('button',{name:'Send instruction'}).click()

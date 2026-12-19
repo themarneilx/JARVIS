@@ -1,5 +1,5 @@
 import { chromium } from '../frontend/node_modules/playwright-core/index.mjs'
-import { readFile,writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 const attached=process.argv.includes('--cdp')
 const browser=attached?await chromium.connectOverCDP('http://127.0.0.1:9223'):await chromium.launch({executablePath:'/usr/bin/google-chrome-stable',headless:true,args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
 const page=await browser.newPage({viewport:{width:1512,height:982}})
@@ -21,8 +21,6 @@ page.on('console',message=>{
 try{
  await page.addInitScript(()=>localStorage.setItem('jarvis.preferences.v3',JSON.stringify({autoSpeak:false,voice:true,startupSound:false})))
  await page.goto('http://127.0.0.1:8787')
- await page.getByLabel('Local pairing token').fill((await readFile('.runtime/login.token','utf8')).trim())
- await page.getByRole('button',{name:'Connect local session'}).click()
  await page.getByTestId('core-stage').waitFor()
  if(!page.url().startsWith('http://127.0.0.1:8787/')||!(await page.title()).includes('J.A.R.V.I.S.')||
     await page.locator('vite-error-overlay').count())throw new Error('Wrong page or Vite error overlay')
@@ -36,8 +34,6 @@ try{
  const fallback=await browser.newPage()
  await fallback.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(name,...args){return name==='webgl2'?null:original.call(this,name,...args)}})
  await fallback.goto('http://127.0.0.1:8787')
- await fallback.getByLabel('Local pairing token',{exact:true}).fill((await readFile('.runtime/login.token','utf8')).trim())
- await fallback.getByRole('button',{name:'Connect local session'}).click()
  await fallback.locator('.core-fallback').waitFor()
  await deferReviews(fallback)
  const simulatedWebGLFallback=await fallback.locator('.core-fallback').isVisible()
@@ -228,8 +224,11 @@ try{
  await page.waitForFunction(()=>document.querySelector('.phase-code')?.textContent==='LISTENING')
  await page.getByRole('button',{name:'Lock session',exact:true}).click()
  await page.keyboard.up('Space')
- await page.getByLabel('Local pairing token',{exact:true}).waitFor()
+ await page.getByRole('button',{name:'Reconnect'}).waitFor()
  const captureStopped=await page.evaluate(()=>window.__qaStream.getTracks().every(track=>track.readyState==='ended'))
+ await page.reload()
+ await page.getByRole('button',{name:'Reconnect'}).click()
+ await page.getByTestId('core-stage').waitFor()
  const result={simulatedAccountRequests:accountRequests.length,title:await page.title(),canvas,coreNameVisible,simulatedWebGLFallback,systemPanel:system,agentFailure:failure,agentAnswer,historyRestored,states,consoleErrors:errors,consoleMessages,mobileOverflow:overflow,resourceSample,cpuTemperatureText,renderingEnvironment:'Headless Chrome; physical RTX frame rate not measured',simulatedMicrophone:{textUsableAfterDenied,captureStoppedOnLock:captureStopped,hardwareVerified:false},screenshots:['/tmp/jarvis-desktop.png','/tmp/jarvis-mobile.png']}
  result.simulatedCloudRequests=cloudRequests.length
  result.simulatedHermesUpdateRequests=updateRequests.length

@@ -1,6 +1,7 @@
 from httpx import ASGITransport, AsyncClient
 import pytest
 
+from browser_session import sign_in
 from app.config import Settings
 from app.main import create_app
 
@@ -14,7 +15,7 @@ def anyio_backend(): return 'asyncio'
 
 @pytest.fixture
 def app(tmp_path):
-    return create_app(Settings(state_dir=tmp_path, login_token='l'*40, plugin_token='p'*40))
+    return create_app(Settings(state_dir=tmp_path, plugin_token='p'*40))
 
 
 @pytest.fixture
@@ -25,7 +26,7 @@ async def client(app):
 
 @pytest.fixture
 async def auth(client):
-    response = await client.post('/api/auth/login', json={'token': 'l'*40}, headers={'origin': 'http://127.0.0.1:8787'})
+    response = await sign_in(client)
     assert response.status_code == 200
     return {'origin': 'http://127.0.0.1:8787', 'x-csrf-token': response.json()['csrf']}
 

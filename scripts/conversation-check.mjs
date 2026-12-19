@@ -1,6 +1,6 @@
 import {chromium} from '../frontend/node_modules/playwright-core/index.mjs'
 import { holdMicrophone } from './hold-microphone.mjs';
-import {readFile,writeFile} from 'node:fs/promises'
+import {writeFile} from 'node:fs/promises'
 const browser=await chromium.connectOverCDP('http://127.0.0.1:9223')
 const page=await browser.newPage({viewport:{width:1512,height:982}})
 const transcriptions=[],speech=[]
@@ -26,8 +26,6 @@ try{
   AnalyserNode.prototype.getByteTimeDomainData=function(array){original.call(this,array);let sum=0;for(const value of array)sum+=((value-128)/128)**2;window.__conversationQA.maxRms=Math.max(window.__conversationQA.maxRms,Math.sqrt(sum/array.length))}
  })
  await page.goto('http://127.0.0.1:8787')
- await page.getByLabel('Local pairing token',{exact:true}).fill((await readFile('.runtime/login.token','utf8')).trim())
- await page.getByRole('button',{name:'Connect local session'}).click()
  await page.getByTestId('core-stage').waitFor()
  const cpuTemperatureText=await page.getByText('CPU TEMP',{exact:true}).locator('..').innerText()
  const fixture=await page.evaluate(async()=>{

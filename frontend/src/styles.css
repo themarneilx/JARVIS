@@ -1330,18 +1330,15 @@ summary {
   font-size: 13px;
   color: #8aaab6;
 }
-.pairing form {
-  width: 100%;
-  text-align: left;
-  margin: 20px 0;
+.pairing strong {
+  color: #65e6ec;
+  font: 15px monospace;
+  letter-spacing: 2px;
 }
-.pairing form button {
+.pairing button {
   width: 100%;
-  margin-top: 15px;
+  margin-top: 20px;
   padding: 13px;
-}
-.pairing .muted {
-  font-size: 11px;
 }
 .core-loading {
   height: 480px;

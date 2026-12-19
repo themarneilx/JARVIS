@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.audio import JarvisTTS, speech_text
+from browser_session import sign_in
 from app.config import Settings
 from app.main import create_app
 
@@ -131,12 +132,12 @@ def test_preparation_and_phrase_planning_require_browser_csrf(tmp_path, monkeypa
         calls = []
         async def prepare(self): calls.append(True); return {'ready': True}
         monkeypatch.setattr(JarvisTTS, 'prepare', prepare)
-        app = create_app(Settings(state_dir=tmp_path, login_token='test'))
+        app = create_app(Settings(state_dir=tmp_path))
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url='http://127.0.0.1:8787') as c:
             origin = {'origin': 'http://127.0.0.1:8787'}
             assert (await c.post('/api/audio/prepare', headers=origin)).status_code == 401
             assert (await c.post('/api/audio/settings', json={'device':'cuda'}, headers=origin)).status_code == 401
-            login = await c.post('/api/auth/login', json={'token': 'test'}, headers=origin)
+            login = await sign_in(c)
             assert (await c.post('/api/audio/prepare', headers=origin)).status_code == 403
             headers = {**origin, 'x-csrf-token': login.json()['csrf']}
             assert (await c.post('/api/audio/settings', json={'device':'cuda'}, headers=origin)).status_code == 403

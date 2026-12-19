@@ -1,5 +1,6 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
+from browser_session import sign_in
 from app.config import Settings
 from app.main import create_app
 
@@ -9,10 +10,10 @@ pytestmark = pytest.mark.anyio
 def anyio_backend(): return 'asyncio'
 
 async def test_review_ticket_requires_browser_and_its_exact_code(tmp_path):
-    app = create_app(Settings(state_dir=tmp_path, login_token='l'*40, plugin_token='p'*40))
+    app = create_app(Settings(state_dir=tmp_path, plugin_token='p'*40))
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://127.0.0.1:8787') as client:
         assert (await client.get('/api/reviews')).status_code == 401
-        login = await client.post('/api/auth/login', json={'token':'l'*40}, headers={'origin':'http://127.0.0.1:8787'})
+        login = await sign_in(client)
         headers = {'origin':'http://127.0.0.1:8787','x-csrf-token':login.json()['csrf']}
         proposal = (await client.post('/api/actions', json={'kind':'workspace','target':'2','effect':'Switch to workspace 2'}, headers=headers)).json()
         response = await client.get('/api/reviews')
@@ -28,11 +29,11 @@ async def test_review_ticket_requires_browser_and_its_exact_code(tmp_path):
         assert (await client.get('/api/reviews')).json() == []
 
 async def test_plugin_and_another_paired_browser_cannot_use_review_ticket(tmp_path):
-    app = create_app(Settings(state_dir=tmp_path, login_token='l'*40, plugin_token='p'*40))
+    app = create_app(Settings(state_dir=tmp_path, plugin_token='p'*40))
     async with AsyncClient(transport=ASGITransport(app=app), base_url='http://127.0.0.1:8787') as one, AsyncClient(transport=ASGITransport(app=app), base_url='http://127.0.0.1:8787') as two:
         headers=[]
         for client in (one,two):
-            login=await client.post('/api/auth/login',json={'token':'l'*40},headers={'origin':'http://127.0.0.1:8787'})
+            login=await sign_in(client)
             headers.append({'origin':'http://127.0.0.1:8787','x-csrf-token':login.json()['csrf']})
         await one.post('/api/actions',json={'kind':'volume','target':'30'},headers=headers[0])
         response=await one.get('/api/reviews')
@@ -45,9 +46,9 @@ async def test_plugin_and_another_paired_browser_cannot_use_review_ticket(tmp_pa
 
 async def test_memory_proposals_are_reviewable_without_loading_native_memory(tmp_path):
     async def no_bridge(payload): raise AssertionError('Polling proposals must not load a native model or memory subprocess')
-    app=create_app(Settings(state_dir=tmp_path,login_token='l'*40),memory_bridge=no_bridge)
+    app=create_app(Settings(state_dir=tmp_path),memory_bridge=no_bridge)
     async with AsyncClient(transport=ASGITransport(app=app),base_url='http://127.0.0.1:8787') as client:
-        login=await client.post('/api/auth/login',json={'token':'l'*40},headers={'origin':'http://127.0.0.1:8787'})
+        login=await sign_in(client)
         headers={'origin':'http://127.0.0.1:8787','x-csrf-token':login.json()['csrf']}
         # A proposal is inserted directly to isolate polling from native storage validation.
         import sqlite3,json,time
@@ -76,9 +77,9 @@ async def test_approved_ticket_executes_only_original_validated_action_once(tmp_
     from app.permissions import ApprovalStore
     calls=[]
     monkeypatch.setattr('app.main.ApprovalStore',lambda path,policy:ApprovalStore(path,policy,executor=lambda argv:calls.append(argv) or {'ok':True}))
-    app=create_app(Settings(state_dir=tmp_path,login_token='l'*40))
+    app=create_app(Settings(state_dir=tmp_path))
     async with AsyncClient(transport=ASGITransport(app=app),base_url='http://127.0.0.1:8787') as client:
-        login=await client.post('/api/auth/login',json={'token':'l'*40},headers={'origin':'http://127.0.0.1:8787'})
+        login=await sign_in(client)
         headers={'origin':'http://127.0.0.1:8787','x-csrf-token':login.json()['csrf']}
         await client.post('/api/actions',json={'kind':'volume','target':'30','effect':'Set output to 30%'},headers=headers)
         ticket=(await client.get('/api/reviews')).json()[0]
@@ -97,9 +98,9 @@ async def test_model_switch_and_review_resolution_refused_during_preflight(tmp_p
         async def preflight(self):entered.set();await finish.wait();return {'connected':True}
         async def close(self):pass
         async def stream(self,*args):yield {'type':'done'}
-    app=create_app(Settings(state_dir=tmp_path,login_token='l'*40),hermes=Agent())
+    app=create_app(Settings(state_dir=tmp_path),hermes=Agent())
     async with AsyncClient(transport=ASGITransport(app=app),base_url='http://127.0.0.1:8787') as client:
-        login=await client.post('/api/auth/login',json={'token':'l'*40},headers={'origin':'http://127.0.0.1:8787'})
+        login=await sign_in(client)
         headers={'origin':'http://127.0.0.1:8787','x-csrf-token':login.json()['csrf']}
         turn=asyncio.create_task(client.post('/api/chat',json={'text':'hello'},headers=headers))
         await asyncio.wait_for(entered.wait(),1)

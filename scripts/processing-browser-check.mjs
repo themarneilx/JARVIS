@@ -1,5 +1,5 @@
 import { chromium } from '../frontend/node_modules/playwright-core/index.mjs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 // UI/audio lifecycle fixtures, not an inference or speech-model compatibility test.
@@ -54,8 +54,6 @@ const playing = () => page.waitForFunction(() => window.__cue.sources.some(sourc
 const quiet = () => page.waitForFunction(() => window.__cue.sources.every(source => source.stopped));
 try {
   await page.goto('http://127.0.0.1:8787');
-  await page.getByLabel('Local pairing token').fill((await readFile('.runtime/login.token', 'utf8')).trim());
-  await page.getByRole('button', { name: 'Connect local session' }).click();
   await page.getByTestId('core-stage').waitFor();
   await quiet();
   await page.getByRole('textbox', { name: 'Your instruction', exact: true }).fill('Processing cue cancellation check');

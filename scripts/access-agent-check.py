@@ -14,7 +14,8 @@ async def main():
     agent=HermesClient(settings);results=[]
     try:
         async with httpx.AsyncClient(base_url=origin,trust_env=False,timeout=180) as client:
-            response=await client.post('/api/auth/login',headers={'origin':origin},json={'token':settings.login_token});response.raise_for_status()
+            response=await client.post('/api/auth/login',headers={'origin': origin, 'sec-fetch-site': 'same-origin'}, json={'method': 'resume'})
+            response.raise_for_status()
             headers={'origin':origin,'x-csrf-token':response.json()['csrf']}
             async def chat(text,session=None):
                 started=time.monotonic();events=[]

@@ -26,7 +26,7 @@ from app.models import ModelManager
 def build_parser():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--no-browser',action='store_true')
-    parser.add_argument('--no-token',action='store_true',help='Hide the pairing token in automated checks')
+    parser.add_argument('--no-token',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--stop',action='store_true',help='Stop only recorded project processes')
     parser.add_argument('--dev',action='store_true')
     parser.add_argument('--lan',action='store_true',help='Serve over HTTPS on one private LAN address')
@@ -166,8 +166,11 @@ def main():
             print(f'Trust this CA certificate on the remote device: {settings.lan_ca_cert}',flush=True)
             print(f'CA SHA-256 fingerprint: {fingerprint}',flush=True)
             print('Keep lan-ca.key on this PC. No firewall rules were changed.',flush=True)
-        if not args.no_token:print(f'Local pairing token: {settings.login_token}',flush=True)
-        print('Paste the token into the browser once. Ctrl+C stops the processes started here.',flush=True)
+        if settings.lan_mode or args.dev:
+            print('Request access in the browser and approve it on this desktop.',flush=True)
+        else:
+            print('Local browsers on this Linux account sign in automatically.',flush=True)
+        print('Ctrl+C stops the processes started here.',flush=True)
         print(f'Private logs: {directory}\n',flush=True)
         if not args.no_browser:
             try:subprocess.Popen(['xdg-open',url],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

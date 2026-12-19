@@ -1,5 +1,6 @@
 import asyncio,uuid
 import httpx
+from browser_session import sign_in
 from app.config import Settings
 from app.main import create_app
 from app.audio import JarvisTTS
@@ -13,10 +14,10 @@ def test_stale_cancel_cannot_kill_a_new_synthesis(tmp_path,monkeypatch):
             try:await asyncio.sleep(60)
             except asyncio.CancelledError:cancelled.append(True);raise
         monkeypatch.setattr(JarvisTTS,'synthesize',synth)
-        app=create_app(Settings(state_dir=tmp_path,login_token='test'))
+        app=create_app(Settings(state_dir=tmp_path))
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://127.0.0.1:8787') as c:
             origin={'origin':'http://127.0.0.1:8787'}
-            login=await c.post('/api/auth/login',json={'token':'test'},headers=origin)
+            login=await sign_in(c)
             h={**origin,'x-csrf-token':login.json()['csrf']}
             current=str(uuid.uuid4())
             task=asyncio.create_task(c.post('/api/audio/synthesize',json={'text':'hello','request_id':current},headers=h))

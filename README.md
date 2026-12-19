@@ -28,7 +28,7 @@ cd '/home/marneilx/new project marneilx/JARVIS'
 npm start
 ```
 
-The launcher starts the dedicated Hermes gateway and Python backend, serves the built frontend, opens **http://127.0.0.1:8787**, and prints the **local pairing token in that same terminal**. Paste it into the browser pairing screen once. No separate agent terminal or token command is required. Keep the launcher running; **Ctrl+C stops the processes it started**. Logs are private files under `.runtime/logs/`.
+The launcher starts the dedicated Hermes gateway and Python backend, serves the built frontend and opens **http://127.0.0.1:8787**. A browser running under your Linux account connects automatically. **Lock session** disconnects this browser until you click **Reconnect**. Use your Linux screen lock to prevent others using the same desktop. Keep the launcher running. **Ctrl+C stops the processes it started**. Logs are private files under `.runtime/logs/`.
 
 If you prefer to open the browser yourself:
 
@@ -68,15 +68,19 @@ address assigned to this computer; it does not bind `0.0.0.0`.
 
    Replace the example with the address you found. Keep this terminal open. The
    launcher prints the HTTPS URL, public CA certificate path and SHA-256
-   fingerprint, plus the browser pairing token. `Ctrl+C` stops the app. To
+   fingerprint. `Ctrl+C` stops the app. To
    return to local-only mode, stop it and run plain `npm start`.
 
 3. On the other device, copy only `.runtime/certs/lan-ca.crt` from this PC and
    trust/import it as a certificate authority in that device's operating system
    or browser. Verify its SHA-256 fingerprint against the one printed by the
    launcher before trusting it. Then open the printed `https://<LAN-IP>:8787`
-   address and pair with the token shown in the J.A.R.V.I.S. terminal. Never copy
-   `lan-ca.key` to another device or share the pairing token in chat.
+   address and click **Request access**. On the Jarvis PC, check the device IP
+   and compare the reference shown on both screens. Click **Allow access**
+   within 60 seconds only for a request you initiated. Nothing needs typing.
+   The desktop dialog requires Zenity and an active graphical session.
+   Reloads reuse your session for up to 12 hours. Locking, clearing cookies
+   or restarting Jarvis ends access. Never copy `lan-ca.key` to another device.
 
    Certificate trust-store steps differ by operating system and browser. If the
    CA is not trusted, the browser will show a certificate warning; do not bypass
@@ -102,7 +106,7 @@ if the computer's LAN address changes often.
 - Completed replies **speak automatically**. Settings can disable voice or automatic speech; stop and replay remain available.
 - Voice pace defaults to `0.73`, slightly slower than the original `0.8`. Set `JARVIS_TTS_SPEED` in `.env` for another pace; restart the launcher to apply it.
 - Choose **Settings → Voice output → Speech processing device → CPU / NVIDIA GPU**. The device choice is saved on this machine and shared by paired browsers. Switching stops speech and prepares the selected device when voice is enabled. Use **Test voice** and **Stop voice** to check it. The original voice and pace are preserved.
-- With voice enabled, the model prepares after pairing and while Hermes works. Long final replies play in bounded phrases, with one next phrase generated during playback. Only completed, verified replies are spoken.
+- With voice enabled, the model prepares after sign-in and while Hermes works. Long final replies play in bounded phrases, with one next phrase generated during playback. Only completed, verified replies are spoken.
 - Hold the microphone button, or focus it and hold **Space/Enter**, then release to transcribe and send. Permission is requested only on interaction. Disable automatic submission in Settings to edit first.
 - A system report normally uses **two or three short sentences**, with requested readings and verified warnings. Ask for a detailed report when needed.
 - System shows measured resources, services and Hyprland applications. Memory reviews proposed preferences and supports editing, deletion and pinning. Settings contains graphics, device, voice and optional monitoring controls.
@@ -252,7 +256,7 @@ autocomplete geocoding or periodic location search. See the
 [OSRM interface](https://project-osrm.org/docs/v5.24.0/api/).
 
 `welcome_back_jarvis.mp3` in the project root is served through an authenticated
-fixed audio endpoint and plays once after pairing on each page opening/reload.
+fixed audio endpoint and plays once after sign-in on each page opening/reload.
 It shares the voice player and analyser, so it animates the core and cannot overlap
 with a new assistant response. When the browser blocks autoplay, click **Play
 welcome sound** or **Skip**. Use **Settings → Voice output → Enable boot-up sound**
@@ -389,8 +393,8 @@ speech paths, resource defaults and reused credentials. `npm start` loads it.
 Permissions are `600` and Git ignores it. Location/timezone, selected brain and
 saved speech-device choice stay in private application settings; browser wake
 consent stays in browser preferences. Installed Hermes paths are discovered on
-each launch. `npm start` still prints the pairing token from `.runtime/login.token`
-in its own terminal. Never put server credentials in frontend `VITE_*` settings.
+each launch. Jarvis no longer reads or creates `.runtime/login.token`.
+The previous `scripts/token.sh` command has been removed. Never put server credentials in frontend `VITE_*` settings.
 
 ## How the components work
 
@@ -696,7 +700,7 @@ npm test -- --interactions --voice  # real TTS/STT, spoken rejection and wake ph
 npm test -- --firefox-chat --zen --motion --skip-wire --voice-on-only
 ```
 
-The interaction check uses a temporary backend, private pairing token and review
+The interaction check uses a temporary backend, local browser sign-in and review
 database on a random loopback port; its proposals never appear in the ordinary
 application session. It uses the already installed Gemma model and can create its
 separate alias if needed; run it only when that change is wanted. It rejects its

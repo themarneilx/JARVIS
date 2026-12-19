@@ -1,6 +1,7 @@
 import hashlib,uuid
 import httpx
 import pytest
+from browser_session import sign_in
 from app.config import Settings
 from app.main import create_app
 from app.permissions import ApprovalStore
@@ -31,7 +32,7 @@ async def test_only_browser_can_set_policy_or_save_commands(tmp_path,monkeypatch
     class Store(ApprovalStore):
         def __init__(self,path,policy):super().__init__(path,policy,executor=lambda argv:calls.append(argv) or {'ok':True})
     monkeypatch.setattr(main,'ApprovalStore',Store)
-    app=create_app(Settings(state_dir=tmp_path/'state',login_token='l'*40,plugin_token='p'*40))
+    app=create_app(Settings(state_dir=tmp_path/'state',plugin_token='p'*40))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://127.0.0.1:8787') as client:
         plugin={'authorization':'Bearer '+'p'*40}
         assert (await client.post('/api/desktop/settings',json={'ask_before_launch':False},headers=plugin)).status_code==401
@@ -41,7 +42,7 @@ async def test_only_browser_can_set_policy_or_save_commands(tmp_path,monkeypatch
             assert (await client.post('/api/internal/terminal/propose',json=body,headers=plugin)).status_code==422
         proposal=(await client.post('/api/internal/terminal/propose',json={'command_id':recipe['id']},headers=plugin)).json()
         assert proposal['status']=='pending' and not calls
-        paired=await client.post('/api/auth/login',json={'token':'l'*40},headers={'origin':'http://127.0.0.1:8787'})
+        paired=await sign_in(client)
         auth={'origin':'http://127.0.0.1:8787','x-csrf-token':paired.json()['csrf']}
         assert (await client.post('/api/desktop/settings',json={'ask_before_launch':False})).status_code==403
         assert (await client.post('/api/desktop/settings',json={'ask_before_launch':'false'},headers=auth)).status_code==422
@@ -111,10 +112,10 @@ async def test_repeated_native_requests_launch_once_per_web_turn(tmp_path,monkey
             assert unrelated.json()['status']=='pending'
             yield {'type':'done'}
     agent=Agent()
-    app=create_app(Settings(state_dir=tmp_path/'state',login_token='l'*40,plugin_token='p'*40),hermes=agent)
+    app=create_app(Settings(state_dir=tmp_path/'state',plugin_token='p'*40),hermes=agent)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://127.0.0.1:8787') as client:
         agent.client=client
-        paired=await client.post('/api/auth/login',json={'token':'l'*40},headers={'origin':'http://127.0.0.1:8787'})
+        paired=await sign_in(client)
         auth={'origin':'http://127.0.0.1:8787','x-csrf-token':paired.json()['csrf']}
         assert (await client.post('/api/desktop/settings',json={'ask_before_launch':False},headers=auth)).status_code==200
         identifier=None
@@ -159,10 +160,10 @@ async def test_cancelled_turn_cannot_launch_a_queued_command(tmp_path,monkeypatc
             await asyncio.Event().wait()
             yield {'type':'done'}
     agent=Agent()
-    app=create_app(Settings(state_dir=tmp_path/'state',login_token='l'*40,plugin_token='p'*40),hermes=agent)
+    app=create_app(Settings(state_dir=tmp_path/'state',plugin_token='p'*40),hermes=agent)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://127.0.0.1:8787') as client:
         agent.client=client
-        paired=await client.post('/api/auth/login',json={'token':'l'*40},headers={'origin':'http://127.0.0.1:8787'})
+        paired=await sign_in(client)
         auth={'origin':'http://127.0.0.1:8787','x-csrf-token':paired.json()['csrf']}
         await client.post('/api/desktop/settings',json={'ask_before_launch':False},headers=auth)
         chat=asyncio.create_task(client.post('/api/chat',json={'text':'Run fastfetch'},headers=auth))

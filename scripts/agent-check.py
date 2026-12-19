@@ -32,7 +32,7 @@ async def main(probe=False):
     origin = f'http://127.0.0.1:{settings.port}'
     async with httpx.AsyncClient(base_url=origin, trust_env=False, timeout=180) as browser:
         report['ollama_allocation'] = (await browser.get(settings.ollama_url + '/api/ps')).json()
-        response = await browser.post('/api/auth/login', headers={'Origin': origin}, json={'token': settings.login_token})
+        response = await browser.post('/api/auth/login', headers={'origin': origin, 'sec-fetch-site': 'same-origin'}, json={'method': 'resume'})
         response.raise_for_status()
         headers = {'Origin': origin, 'X-CSRF-Token': response.json()['csrf']}
         for key, route in [('application', '/api/status'), ('memory', '/api/memory')]:
