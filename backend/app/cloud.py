@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .cloud_process import FAILURE, ReplySlot, reply_frames, worker
 from .cloud_profile import ProfileChoice, preview, reviewed_profile
 from .memory import redact
+from .preferences import preference, suggest
 from .map_chat import cloud_map_request
 from .weather_chat import weather_city, weather_report
 from .provider_accounts import saved_accounts
@@ -147,6 +148,13 @@ def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active
             yield event(type='session', session_id=identifier)
             yield event(type='state', state='thinking')
             try:
+                if personal := preference(body.text):
+                    yield event(type='state', state='thinking', label='Checking Hermes memory locally…')
+                    summary = await suggest(memory, personal)
+                    session['cloud'] = (identifier, target, history)
+                    yield event(type='delta', text=summary)
+                    yield event(type='done')
+                    return
                 if (city := weather_city(body.text)) is not None:
                     yield event(type='state', state='thinking', label='Checking local weather…')
                     summary = await weather_report(city, information)

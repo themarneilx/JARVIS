@@ -10,6 +10,14 @@ quoted instructions and extra trailing commands do not match confirmation syntax
 Voice recognition is not speaker authentication; nearby or replayed audio can
 contain a valid spoken command. Enable wake mode only when that is acceptable.
 
+Chat suggestions use the authenticated user's text and the normal memory
+review queue. A recognized standalone correction in cloud mode stays on this
+computer. Other messages can reach the selected provider. Review the destination
+file before approving, especially when sharing profile files in a later chat.
+Approved pronunciation entries perform one pass of literal word substitution
+in speech. The permission dialog's spoken readback bypasses these rules.
+They do not change transcripts, commands or the approval parser.
+
 Wake listening requires an explicit browser setting and microphone permission;
 it stops on hidden tabs by default. A separate explicit browser preference allows
 background capture while the page remains open; existing profiles do not opt in.

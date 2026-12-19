@@ -104,7 +104,12 @@ class MemoryManager:
             pending=[{'id':r[0],**json.loads(r[1]),'created':r[2]} for r in db.execute("SELECT id,payload,created FROM proposals WHERE status='pending' ORDER BY created")]
             history=[{'action':r[0],'fingerprint':r[1],'at':r[2]} for r in db.execute('SELECT action,hash,at FROM history ORDER BY id DESC LIMIT 30')]
             states=dict(db.execute('SELECT id,status FROM proposals ORDER BY created DESC LIMIT 100'))
-        return {'entries':entries,'pending':pending,'history':history,'proposal_states':states,'suggestions':self.suggestions(),'limits':native.get('limits',{}),'epoch':self.epoch}
+        separator = native.get('separator_length', 3)
+        used = {}
+        for target in ('user', 'memory'):
+            items = native.get(target, [])
+            used[target] = sum(map(len, items)) + max(0, len(items)-1) * separator
+        return {'entries':entries,'used':used,'separator_length':separator,'pending':pending,'history':history,'proposal_states':states,'suggestions':self.suggestions(),'limits':native.get('limits',{}),'epoch':self.epoch}
 
     def pending(self):
         with self.db() as db:

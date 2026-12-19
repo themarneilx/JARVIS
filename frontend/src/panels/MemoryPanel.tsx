@@ -63,6 +63,10 @@ export function MemoryPanel({
           Preferences and useful facts in Hermes’ native memory. Identity is
           maintained separately in SOUL.md.
         </p>
+        <p>
+          Teach Jarvis in chat with “I prefer short replies” or “Pronounce Cebu as Seh boo”.
+          Review each suggestion before saving it. Pronunciations apply to speech in both chat modes.
+        </p>
       </div>
       {error ? (
         <div className="notice warning">
@@ -75,6 +79,14 @@ export function MemoryPanel({
           <h2>Propose a memory</h2>
           <span>REVIEW REQUIRED</span>
         </div>
+        {view?.used && <p className="muted">
+          {(["user", "memory"] as const).map(key => (
+            <span key={key} style={{display: "block"}}>
+              {key.toUpperCase()}.md · {view.used[key]} / {view.limits[key]} characters
+              {" · "}{Math.max(0, view.limits[key] - view.used[key])} free
+            </span>
+          ))}
+        </p>}
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -110,7 +122,7 @@ export function MemoryPanel({
               required
               rows={3}
               value={text}
-              maxLength={target === "user" ? 1375 : 2200}
+              maxLength={target === "user" ? view?.limits.user ?? 1375 : view?.limits.memory ?? 2200}
               onChange={(e) => setText(e.target.value)}
               placeholder="One concise, durable preference or verified fact"
             />

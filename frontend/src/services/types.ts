@@ -99,6 +99,7 @@ export interface MemoryView {
   pending: MemoryProposal[];
   suggestions: boolean;
   limits: { user: number; memory: number };
+  used: { user: number; memory: number };
   epoch: number;
   history: { action: string; fingerprint: string; at: number }[];
 }

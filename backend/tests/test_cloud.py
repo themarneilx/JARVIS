@@ -343,3 +343,23 @@ async def test_weather_uses_saved_coordinates_without_cloud_or_location_changes(
     await client.post('/api/information/settings', headers=headers, json=settings)
     assert 'try again' in await ask('Weather today')
     assert calls == before
+
+
+@pytest.mark.anyio
+async def test_chat_corrections_never_reach_cloud_history(tmp_path, web):
+    _, calls = web
+    async def bridge(payload):
+        assert payload['action'] == 'read'
+        return {'user': [], 'memory': []}
+    app = create_app(Settings(state_dir=tmp_path), memory_bridge=bridge)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url=ORIGIN) as client:
+        headers = await login(client)
+        await client.post('/api/cloud/models', headers=headers, json={'provider':PROMPT['provider']})
+        before = calls.copy()
+        response = await client.post('/api/cloud/chat',headers=headers,json=PROMPT | {'text':'I prefer short replies.'})
+        assert 'review' in response.text and calls == before
+        sid = json.loads(response.text.splitlines()[0][6:])['session_id']
+        item, = (await client.get('/api/reviews')).json()
+        assert item['content'] == 'User prefers short replies.'
+        await client.post('/api/cloud/chat',headers=headers,json=PROMPT | {'session_id':sid})
+        assert calls[-1][2]['history'] == []

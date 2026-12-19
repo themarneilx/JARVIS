@@ -9,9 +9,10 @@ import tempfile
 import time
 import wave
 from .stt import LocalSTT
+from .pronunciation import Pronunciations, spoken_words
 
 
-def speech_text(text):
+def speech_text(text, words=None):
     text=re.sub(r'```[\s\S]*?```',' Code is available in the conversation. ',text)
     text=re.sub(r'!\[[^\]]*\]\([^)]*\)','',text)
     text=re.sub(r'\[([^\]]+)\]\([^)]*\)',r'\1',text)
@@ -19,11 +20,11 @@ def speech_text(text):
     text=re.sub(r'(?m)^\s*(?:#{1,6}|[-*>]|\d+\.)\s+','',text)
     text=re.sub(r'[`*_~|]','',text)
     from .memory import redact
-    return ' '.join(redact(text).split())[:3500]
+    return spoken_words(' '.join(redact(text).split())[:3500], words)[:3500]
 
 
-def speech_phrases(text):
-    text=speech_text(text)
+def speech_phrases(text, words=None):
+    text=speech_text(text, words)
     if not text: raise ValueError('No speakable text in this response')
     phrases=[]
     while text:
@@ -55,7 +56,8 @@ def validate_audio(data, mime):
 
 
 class JarvisTTS:
-    def __init__(self,settings):
+    def __init__(self,settings,memory=None):
+        self.pronunciations = Pronunciations(memory) if memory else None
         self.settings=settings
         self.proc=None
         self.ready=False
@@ -149,11 +151,16 @@ class JarvisTTS:
                 await self.close()
                 raise
 
+    async def plan(self, text):
+        words = await self.pronunciations.current() if self.pronunciations else None
+        return speech_phrases(text, words)
+
     async def synthesize(self,text,phrase_index=None):
         if phrase_index is None:
-            text=speech_text(text)
+            words = await self.pronunciations.current() if self.pronunciations else None
+            text=speech_text(text, words)
         else:
-            phrases=speech_phrases(text)
+            phrases=await self.plan(text)
             if phrase_index<0 or phrase_index>=len(phrases): raise ValueError('Invalid speech phrase index')
             text=phrases[phrase_index]
         if not text: raise ValueError('No speakable text in this response')

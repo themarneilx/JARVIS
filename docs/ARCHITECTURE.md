@@ -190,7 +190,20 @@ and read-only.
 
 ## Native identity and memory
 
-Explicit memory requests are buffered until the native tool turn completes.
+Both chat endpoints recognize a bounded set of standalone preferences and
+pronunciation corrections before inference. These use the local review queue
+and stay out of model history. A successful local question without tools or
+home-file context can also suggest a leading preference from the user's text.
+The native store reports character limits and the entry separator length.
+When a new preference exceeds the USER.md budget, the review can offer
+MEMORY.md instead. An existing entry stays in its original file.
+
+Speech planning and synthesis use the same date expansion and whole-word
+pronunciation rules. The backend caches parsed rules by memory epoch. Saving,
+editing or removing a rule invalidates the cache. If the bridge is unavailable,
+speech continues with built-in date expansion.
+
+Other local memory requests are buffered until the native tool turn completes.
 The presenter matches proposal IDs and exact content/target/reason against the
 current review queue, and checks current native entries before describing a save.
 Failure/pending/approved/rejected states stay distinct on stream and history

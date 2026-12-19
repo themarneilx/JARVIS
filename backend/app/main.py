@@ -28,7 +28,8 @@ from .cloud import register_cloud
 from .telemetry import Telemetry
 from .hermes import HermesClient, HermesError,chat_online_kinds,turn_tools
 from .memory import MemoryManager
-from .audio import LocalSTT, JarvisTTS, validate_audio, speech_phrases
+from .audio import LocalSTT, JarvisTTS, validate_audio
+from .preferences import incidental_preference, preference, suggest
 from .monitoring import Monitoring
 from .reviews import ReviewTickets
 from .streaming import with_heartbeat, ClosingStreamingResponse
@@ -178,7 +179,7 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
     memory=MemoryManager(settings,bridge=memory_bridge)
     if isinstance(agent,HermesClient):
         agent.memory_inventory=memory.inventory
-    tts,stt=JarvisTTS(settings),LocalSTT(settings)
+    tts,stt=JarvisTTS(settings, memory),LocalSTT(settings)
     information=Information(settings.state_dir)
     maps=Maps(information)
     home_files=HomeFiles(denied_paths=(settings.state_dir,settings.hermes_home))
@@ -599,9 +600,12 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
     @app.post('/api/chat')
     async def chat(body:Chat,request:Request):
         if not body.text.strip(): raise HTTPException(400,'Message is empty')
+        personal = preference(body.text)
         panel_only = opens_map(body.text)
         online = {'map'} if panel_only else chat_online_kinds(body.text, body.answer_mode)
-        if body.answer_mode == 'local' and (panel_only or chat_online_kinds(body.text) - {'time', 'location'}):
+        if personal:
+            online = set()
+        if not personal and body.answer_mode == 'local' and (panel_only or chat_online_kinds(body.text) - {'time', 'location'}):
             raise HTTPException(403, 'This question needs internet data. Choose Auto or Web to look it up.')
         if body.answer_mode == 'web' and online - {'time', 'location'} and not information.config.enabled:
             raise HTTPException(403, 'Enable internet lookups in Settings → Location & internet to use Web mode.')
@@ -622,7 +626,7 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
                         raise HTTPException(409,'Conversation is unknown, retired, or predates a memory change. Start a new conversation.')
                     if online-{'time','location'} and db.execute('SELECT 1 FROM private_sessions WHERE id=?',(identifier,)).fetchone():
                         raise HTTPException(403,'Internet lookup is paused for this conversation because it contains home-file data. Start a new conversation before online searches.')
-                elif not panel_only:
+                elif not panel_only and not personal:
                     db.execute('INSERT INTO sessions(id,epoch) VALUES (?,?)',(identifier,generation))
         except BaseException:
             chat_lock.release()
@@ -643,12 +647,18 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
             with sqlite3.connect(conversation_db) as db:
                 private_context=bool(db.execute('SELECT 1 FROM private_sessions WHERE id=?',(identifier,)).fetchone())
             state={'run_id':None,'cancel':cancellation,'closed':asyncio.Event(),'stop_confirmed':False,'private_context':private_context,'native_turn':None,'prompt_hash':hashlib.sha256(body.text.strip().encode()).hexdigest()}
-            state.update(answer_mode=body.answer_mode, online_kinds=online, tools=turn_tools(body.text, body.answer_mode))
+            state.update(answer_mode=body.answer_mode, online_kinds=online, tools=set() if personal else turn_tools(body.text, body.answer_mode))
             if body.answer_mode == 'web' and online == {'search'}:
                 state['search_query'] = redact(body.text.strip())[:500]
             active[identifier]=state
             def encode(item): return 'data: '+json.dumps(item)+'\n\n'
             try:
+                if personal:
+                    yield encode({'type':'state','state':'thinking','label':'Checking Hermes memory…'})
+                    yield encode({'type':'delta','text':await suggest(memory, personal)})
+                    finished=True
+                    yield encode({'type':'done'})
+                    return
                 if panel_only:
                     # UI navigation doesn't create a native model conversation.
                     yield encode({'type':'map_open'})
@@ -663,7 +673,12 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
                 async for item in agent.stream(body.text.strip(),identifier,str(body.request_id),**options):
                     if item['type']=='run': state['run_id']=item['run_id']
                     if await request.is_disconnected(): break
-                    if item['type']=='done': finished=True
+                    if item['type']=='done':
+                        finished=True
+                        if not state['tools'] and not state['private_context']:
+                            candidate = incidental_preference(body.text)
+                            if candidate:
+                                await suggest(memory, candidate)
                     yield encode(item)
             except asyncio.CancelledError:
                 raise
@@ -833,7 +848,7 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
     @app.post('/api/audio/plan')
     async def plan_audio(body:Speech):
         if shortcut_audio_busy(): raise HTTPException(409,'A shortcut announcement is already using Jarvis audio')
-        return {'phrases':speech_phrases(body.text)}
+        return {'phrases':await tts.plan(body.text)}
 
     @app.post('/api/audio/synthesize')
     async def synthesize(body:Speech):

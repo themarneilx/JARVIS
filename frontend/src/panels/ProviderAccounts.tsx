@@ -151,7 +151,7 @@ export function ProviderAccounts({cloud, switchBrain, disabled, compact = false}
                 {models.map(id => <option key={id} value={id}>{id}</option>)}
               </select>
             </label>
-            <p className="muted">A new chat clears your draft. Maps and saved-city weather use your internet settings. Desktop tools stay off.</p>
+            <p className="muted">A new chat clears your draft. Maps and saved-city weather use your internet settings. Recognized preference corrections go to local memory review. Desktop tools stay off.</p>
             <button disabled={busy || disabled} onClick={() => preview ? clearReview() : void reviewProfile()}>
               {preview ? "Clear profile selection" : "Review Hermes profile"}
             </button>

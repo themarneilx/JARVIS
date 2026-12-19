@@ -6,6 +6,7 @@ A local browser assistant for Arch Linux and Hyprland. Hermes Agent runs the con
 
 ## Changes on 20 December 2026
 
+- **Teach Jarvis in chat.** Try “I prefer short replies” or “Pronounce Cebu as Seh boo”. Review the proposed change before saving. Jarvis speaks abbreviated dates like “Dec 20” with the full month automatically. The written report stays compact.
 - **Browser access** no longer requires copying a pairing token. Your local browser connects automatically. On the LAN, request access and approve it on the Jarvis desktop.
 - **Weather in cloud chat** uses the saved city directly. Try “What’s the weather today in Mandaue City, Cebu?” With Mandaue saved, Jarvis recognizes “Mandawi City” as a transcription of Mandaue. Only saved coordinates and forecast parameters go to Open-Meteo. The cloud model receives neither the weather request nor the report. To change the city, use **Settings → Location & internet**. Enable internet lookups and choose Auto or Web for weather in local chat.
 
@@ -331,14 +332,32 @@ After updating source, rebuild with `npm run build`, then restart using
 
 ## Memory, background listening and home access
 
-Say “Remember that I prefer …”. Jarvis prepares a compact native memory change
-and the permission popup shows the exact content. **Approve once** writes it;
-only then does the UI say it was saved and refresh Saved knowledge. Names and
-addressing preferences belong in `USER.md`; technical knowledge belongs in
-`MEMORY.md`. A pending/rejected proposal is never a confirmed save. Invalid tool
-arguments are reported, repeated pending facts reuse the original review, and
-old conversations cannot reconstruct deleted knowledge. The separate `SOUL.md`
-keeps the assistant's identity as Jarvis. Start a new conversation after a save.
+With **Memory → Allow automatic memory suggestions** enabled, type or say a short
+preference in either chat mode. Examples include “I usually use Kitty”, “Call me
+Captain”, “Keep your replies brief” and “Pronounce API as A P I”. In a local
+question like “I prefer metric units. How far is the Moon?”, Jarvis can answer
+and separately suggest the first sentence for review.
+
+The permission popup shows the file and exact change. **Approve once** saves
+the entry through Hermes and starts a fresh conversation. **Reject** discards
+the proposal. Memory shows how many characters remain in each file. If a new
+preference won't fit in `USER.md`, Jarvis offers `MEMORY.md` when space permits.
+You can edit, pin or remove entries in **Memory**. Repeated pending suggestions
+reuse a review. Automatic suggestions cannot restore deleted entries.
+
+Recognized standalone corrections stay local even in cloud mode. Use **Memory**
+directly for private details because unrecognized requests follow your selected
+chat mode. Local Hermes loads approved preferences as context. To give a cloud
+model that context, use **Review Hermes profile** and select the relevant files
+again after changes. The provider receives the previewed contents of each selection.
+These preferences guide future answers without training the model or changing
+`SOUL.md`.
+
+Pronunciation applies locally to speech and replay in both chat modes. Each
+rule matches one whole word, ignoring case. To change it, teach the same word
+again and review the edit. To enter it manually, use the exact form
+`Pronounce "Cebu" as "Seh boo".` Abbreviated English months next to a day
+already expand in speech without a memory entry.
 
 In Settings → Microphone & devices, enable **Hey Jarvis** and optionally **Keep
 listening when this browser is in the background**. The second setting is an

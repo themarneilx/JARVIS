@@ -500,9 +500,9 @@ export default function App() {
       setNotice("Memory updated. Review the changed profile before sharing it in a new cloud chat.");
       return;
     }
-    setNotice(
-      "Memory updated. A fresh conversation will load the current native memory.",
-    );
+    setNotice(cloud
+      ? "Memory updated locally. Use Review Hermes profile to share preferences with your cloud model."
+      : "Memory updated. A fresh conversation will load the current native memory.");
   }
   async function send(value?: string) {
     const text = (value ?? input).trim();
@@ -687,7 +687,11 @@ export default function App() {
                 : `The preference was saved to ${result.target==='user'?'USER.md':result.target==='memory'?'MEMORY.md':'Hermes memory'}.`
               : result.status==='rejected' ? "The proposal is rejected." : 'The operation outcome could not be confirmed.';
       if(result.status==='failed')setError(message);
-      else setNotice(message);
+      else if (result.new_session_required && cloud) {
+        setNotice(message + (cloud.profile
+          ? " Switched to local chat. Review the updated profile before sharing it again."
+          : " Use Review Hermes profile to share preferences with your cloud model."));
+      } else setNotice(message);
       if (preferences.voice && preferences.autoSpeak) void voice.speak(message);
     } catch (e) {
       fail(String(e));

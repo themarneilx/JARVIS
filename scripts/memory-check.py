@@ -9,7 +9,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
 from app.config import Settings
+from app.audio import JarvisTTS
 from app.memory import MemoryManager
+from app.preferences import preference, suggest
 from app.runtime import discover_runtime
 
 
@@ -49,8 +51,26 @@ async def main():
             pass
         else:
             raise AssertionError('Deleted memory resurrected')
+        voice = JarvisTTS(settings, fresh)
+        await suggest(fresh, preference('Pronounce API as A P I'))
+        proposal, = fresh.pending()
+        assert await voice.plan('API on Dec 20') == ['API on December 20']
+        await fresh.resolve(proposal['id'], True)
+        assert await voice.plan('API') == ['A P I']
+        restarted = MemoryManager(settings)
+        voice = JarvisTTS(settings, restarted)
+        assert await voice.plan('API') == ['A P I']
+        await suggest(restarted, preference('Pronounce API as ay pee eye'))
+        proposal, = restarted.pending()
+        assert proposal['action'] == 'patch'
+        await restarted.resolve(proposal['id'], True)
+        assert await voice.plan('API') == ['ay pee eye']
+        removal = await restarted.propose({**original, 'action': 'remove', 'old_text': proposal['content'], 'content': ''})
+        await restarted.resolve(removal['id'], True)
+        assert await voice.plan('API') == ['API']
         assert (home / 'SOUL.md').read_bytes() == (ROOT / 'hermes/SOUL.md').read_bytes()
     result = {'mocked': False, 'hermes_version': runtime.version, 'isolated_profile': True, 'approved_write': True, 'fresh_process_retrieval': True, 'edit': True, 'deletion': True, 'duplicates_refused': True, 'deleted_suggestions_refused': True, 'identity_preserved': True}
+    result['pronunciation_planning'] = True
     (ROOT / '.runtime/memory-check.json').write_text(json.dumps(result, indent=2))
     print(json.dumps(result, indent=2))
 

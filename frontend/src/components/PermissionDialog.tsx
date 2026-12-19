@@ -70,7 +70,7 @@ export function PermissionDialog({
       <dl>
         <dt>Exact target</dt>
         <dd>
-          <code>{ticket.target}</code>
+          <code>{ticket.source === "memory" ? ticket.target.toUpperCase() + ".md" : ticket.target}</code>
         </dd>
       </dl>
       {ticket.effect ? <p>{ticket.effect}</p> : null}
