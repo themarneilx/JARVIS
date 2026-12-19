@@ -2,10 +2,11 @@
 
 A local browser assistant for Arch Linux and Hyprland. Hermes Agent runs the conversation. Ollama serves the default local model. You can explicitly switch to OpenAI or Claude for a separate chat. JarvisLuxTTS supplies the voice. The React interface contains a procedural Three.js core that follows actual microphone and playback audio.
 
-**Working integrations:** authenticated Hermes 0.22.6, Qwen at an allocated 64,000-token context, Linux telemetry, native Hermes memory, original JarvisLuxTTS CPU/CUDA synthesis, automatic browser speech, and audio-reactive WebGL. NVIDIA Parakeet v3 runs locally on CPU for speech-to-text. Detailed test evidence and remaining hardware checks are in [docs/PHASE_REPORT.md](docs/PHASE_REPORT.md).
+**Working integrations:** authenticated Hermes 1.0.7, Qwen at an allocated 64,000-token context, Linux telemetry, native Hermes memory, original JarvisLuxTTS CPU/CUDA synthesis, automatic browser speech, and audio-reactive WebGL. NVIDIA Parakeet v3 runs locally on CPU for speech-to-text. Detailed test evidence and remaining hardware checks are in [docs/PHASE_REPORT.md](docs/PHASE_REPORT.md).
 
 ## Changes on 19 December 2026
 
+- Upgraded the shared Hermes installation from 0.22.6 to [1.0.7](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.7). Local Qwen ran both telemetry and process tools with 64,000 tokens allocated. A separate live OpenAI Codex test returned the requested text using GPT‑6.2 Sol.
 - **Small local models** now receive a narrower set of tools for each request. General questions start without tools, so earlier diagnostics are less likely to spill into unrelated answers.
 - **Settings → Hermes Agent** shows the installed version and puts **Update Hermes** at the top. Review the plan in Kitty before updating the shared installation.
 - **Settings → Provider accounts** supports optional [cloud conversations through Hermes](#choose-openai-or-claude-through-hermes). Account setup alone leaves Ollama active.
@@ -121,13 +122,13 @@ Start Jarvis normally on the host PC using `npm start`. Open **Settings → Prov
 
 For a smaller bill, try mini or Haiku for routine questions and ask for short replies. Jarvis prefers an available mini or Haiku option in the picker. It sends at most six previous exchanges within a 16,000-character history budget. Starting a new chat drops that context. Provider token counts and pricing vary.
 
-**Claude dependency.** On this PC the optional SDK is installed in the ignored `.runtime/cloud-sdk` directory. For another installation using the same Hermes 0.22.6 dependency environment, add the two pinned wheels from its lockfile with the following command. The shared Hermes environment stays unchanged.
+**Claude dependency.** On this PC the optional SDK is installed in the ignored `.runtime/cloud-sdk` directory. For another installation using the same Hermes 1.0.7 dependency environment, add the two pinned wheels from its lockfile with the following command. The shared Hermes environment stays unchanged.
 
 ```sh
 uv pip install --target .runtime/cloud-sdk --no-deps --only-binary :all: --require-hashes -r backend/cloud-requirements.txt
 ```
 
-If the catalog is empty or chat fails, check the selected account, available models and quota. After changing credentials, refresh accounts and load models again. A shared `.env` in the Hermes source checkout blocks the isolated cloud worker. The project `.env` is separate. Tests here used the installed Hermes library with simulated provider responses. Live account access and billing remain unverified.
+If the catalog is empty or chat fails, check the selected account, available models and quota. After changing credentials, refresh accounts and load models again. A shared `.env` in the Hermes source checkout blocks the isolated cloud worker. The project `.env` is separate. The live test covered OpenAI Codex with GPT‑6.2 Sol. Tests of the separate OpenAI API key and Claude paths used simulated replies. Model availability and billing depend on your account.
 
 ### Getting better answers from a small local model
 
