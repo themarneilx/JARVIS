@@ -10,4 +10,6 @@ Native memory files belong to Hermes; use its guarded bridge. Keep proposals rev
 
 Run npm test and npm run build. Real browser checks: npm test -- --browser. In this restricted environment a separate temporary Chrome/CDP listener was needed; use --cdp only for reviewed QA. Real model diagnostics: npm test -- --hardware. Speech checks are separate and must not be advertised as passing when the selected voice import/synthesis fails.
 
+Use the smallest compatible model for live tests. Prefer `gpt-6-luna` for authorized Codex checks and 2B Qwen locally. Keep prompts short, simulate larger models and preserve the user's model selection.
+
 Use the user-supplied holographic direction: original procedural WebGL geometry, near-black navy, restrained cyan/teal and amber failure states. Distinguish measured telemetry from decorative geometry. Reduce resolution/polling first when resources are tight, pause hidden-tab animation, and keep typed interaction available when voice fails.

@@ -1,5 +1,6 @@
 """Provider transport is simulated. These tests never use real account credentials."""
 import json
+from contextlib import asynccontextmanager
 import uuid
 
 import pytest
@@ -47,6 +48,24 @@ async def web(tmp_path, monkeypatch):
         if kwargs['text'] == 'fail':
             raise HTTPException(502, 'Provider unavailable')
         return 'Test reply'
+    class FakeSlot:
+        def __init__(self, settings):
+            self.settings = settings
+
+        async def prepare(self, provider):
+            pass
+
+        @asynccontextmanager
+        async def take(self, provider):
+            yield self.settings
+
+    async def replies(settings, provider, **kwargs):
+        answer = await fake(settings, 'reply', provider, **kwargs)
+        yield 'preview', 'Test'
+        yield 'delta', answer
+
+    monkeypatch.setattr(cloud, 'ReplySlot', FakeSlot)
+    monkeypatch.setattr(cloud, 'reply_frames', replies)
     monkeypatch.setattr(cloud, 'worker', fake)
     monkeypatch.setattr(cloud, 'saved_accounts', lambda _: {p:True for p in ['openai-api','openai-codex','anthropic']})
     app = create_app(Settings(state_dir=tmp_path, login_token='l'*40))
@@ -220,3 +239,43 @@ async def test_reviewed_cloud_profile_is_read_only_and_bound_to_model_and_conten
         (home / 'SOUL.md').unlink()
         (home / 'SOUL.md').symlink_to(tmp_path / 'secret')
         assert (await post('profile', model)).status_code == 409
+
+
+@pytest.mark.anyio
+async def test_cloud_maps_use_only_the_requested_destination_and_skip_inference(web, monkeypatch):
+    from app.information import Information
+    client, calls = web
+    headers = await login(client)
+    async def send(text, session_id=None):
+        result = await client.post('/api/cloud/chat', headers=headers,
+                                   json=PROMPT | dict(text=text, session_id=session_id))
+        assert result.status_code == 200
+        return [json.loads(line[6:]) for line in result.text.splitlines() if line.startswith('data: ')]
+
+    await client.post('/api/cloud/models', headers=headers, json={'provider':PROMPT['provider']})
+    before = calls.copy()
+    events = await send('Open the map on the Jarvis app')
+    sid = events[0]['session_id']
+    assert any(e['type'] == 'map_open' for e in events)
+    events = await send('Locate Cebu', sid)
+    assert any(e['type'] == 'map_error' and 'disabled' in e['message'] for e in events)
+    assert not any(e['type'] == 'map' for e in events)
+    assert (await client.post('/api/information/settings', headers=headers, json={'enabled':True})).is_success
+    queries = []
+
+    async def fetch(self, provider, params):
+        assert provider == 'map_search'
+        queries.append(params['q'])
+        return json.dumps([{'lat':10, 'lon':123, 'display_name':'Example place'}])
+    monkeypatch.setattr(Information, 'fetch', fetch)
+    events = await send('Hey Jarvis, show me Cebu on the map.', sid)
+    assert queries == ['Cebu']
+    assert [e['type'] for e in events] == ['session','state','map_locating','map','delta','done']
+    view = await client.get('/api/maps/' + events[3]['receipt'])
+    assert view.json()['selected_destination'] == 0
+    assert calls == before
+    normal = await send('Explain what a map projection is.', sid)
+    assert any(e['type'] == 'preview' for e in normal)
+    assert calls[-1][2]['history'] == []
+    await send('Follow up', sid)
+    assert calls[-1][2]['history'][-1]['content'] == 'Test reply'

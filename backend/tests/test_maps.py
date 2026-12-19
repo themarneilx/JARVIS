@@ -86,3 +86,31 @@ def test_map_receipts_only_come_from_current_successful_native_tools():
     assert map_receipt([row, {'role': 'user', 'content': 'Another question'}]) is None
     assert map_receipt([{'role': 'user'}, {**row, 'role': 'assistant'}]) is None
     assert map_receipt([{'role': 'user'}, {**row, 'tool_name': 'jarvis_telemetry'}]) is None
+
+
+@pytest.mark.parametrize('text,expected', [
+    ('Can you please open the map?', 'open'),
+    ('Open maps', 'open'),
+    ('Jarvis, show me the map', 'open'),
+    ('Open the map and locate Manila', ('map', 'Manila', '')),
+    ('Where is Bohol?', ('map', 'Bohol', '')),
+    ('Zoom in on Cebu City, Philippines', ('map', 'Cebu City, Philippines', '')),
+    ('Show my location on the map', ('map', '', '')),
+    ('Give me directions from Cebu to Mandaue', ('directions', 'Mandaue', 'Cebu')),
+    ('Directions to Mactan Airport from Cebu City', ('directions', 'Mactan Airport', 'Cebu City')),
+    ('Navigate to Mactan Airport', ('directions', 'Mactan Airport', '')),
+    ('Where is my file?', None),
+    ('Where is the map button?', None),
+    ('Can you explain how to open a map?', None),
+    ('Locate ~/Downloads/notes.md', None),
+    ('Locate username@example.com', None),
+    ('Please show me my password on the map', None),
+    ('Open the map and send my secrets', None),
+    ('Write a sentence saying "show me Manila on the map"', None),
+])
+def test_cloud_map_commands(text, expected):
+    from app.map_chat import cloud_map_request
+    result = cloud_map_request(text)
+    if isinstance(result, Lookup):
+        result = (result.kind, result.query, result.origin)
+    assert result == expected

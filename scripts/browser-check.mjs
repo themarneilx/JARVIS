@@ -115,13 +115,13 @@ try{
   }
   const body=route.request().postDataJSON()
   if(route.request().url().endsWith('/models')){
-   return route.fulfill({json:{models:body.provider==='anthropic'?['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5']:['gpt-6.2-sol','gpt-5.4-mini']}})
+   return route.fulfill({json:{models:body.provider==='anthropic'?['claude-opus-5-5','claude-sonnet-5-5','claude-haiku-5-5']:['gpt-6-luna','gpt-5.4-mini']}})
   }
   if(route.request().url().endsWith('/profile')){
    return route.fulfill({json:{review:'fixture-review',content:{'SOUL.md':'Example name','USER.md':'Example preference','MEMORY.md':'Example fact'}}})
   }
   cloudRequests.push(body)
-  const events=[{type:'session',session_id:'cloud-fixture'},{type:'delta',text:'Simulated cloud reply'},{type:'done'}]
+  const events=[{type:'session',session_id:'cloud-fixture'},{type:'preview',text:'Provisional words'},{type:'delta',text:'Simulated cloud reply'},{type:'done'}]
   return route.fulfill({contentType:'text/event-stream',body:events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join('')})
  })
  saved['openai-api']=saved.anthropic=true
@@ -159,6 +159,7 @@ try{
   await page.getByRole('button',{name:'Send instruction'}).click()
   await page.locator('.message.assistant').last().filter({hasText:'Simulated cloud reply'}).waitFor()
  }
+ if(await page.getByText('Provisional words',{exact:false}).count())throw new Error('Cloud preview was not replaced')
  if(cloudRequests.length!==2||cloudRequests[0].session_id!==null||cloudRequests[1].session_id!=='cloud-fixture'
     ||cloudRequests.some(req=>req.model!=='claude-sonnet-5-5'||req.provider!=='anthropic'||'history' in req)
     ||await page.evaluate(()=>sessionStorage.getItem('jarvis.session')))throw new Error('Cloud isolation failure')
@@ -173,7 +174,7 @@ try{
  await picker.getByRole('button',{name:'Cloud',exact:true}).click()
  await picker.getByLabel('Cloud account').selectOption('openai-api')
  await picker.getByRole('button',{name:'Load models'}).click()
- await picker.getByLabel('Cloud model').selectOption('gpt-6.2-sol')
+ await picker.getByLabel('Cloud model').selectOption('gpt-6-luna')
  await picker.getByRole('button',{name:'Review Hermes profile'}).click()
  await picker.getByLabel('Preview USER.md').click()
  await picker.getByText('Example preference').waitFor()
@@ -189,7 +190,7 @@ try{
  await picker.getByLabel(/Send this new chat/).check()
  await start.click()
  await page.setViewportSize({width:1512,height:982})
- await page.getByRole('button',{name:/Choose model, Cloud · gpt-6.2-sol/}).waitFor()
+ await page.getByRole('button',{name:/Choose model, Cloud · gpt-6-luna/}).waitFor()
  const sendQuestion=async text=>{
   await page.getByRole('textbox',{name:'Your instruction',exact:true}).fill(text)
   await page.getByRole('button',{name:'Send instruction'}).click()

@@ -551,7 +551,7 @@ export default function App() {
     setBusy(true);
     const usage = asksForUsage(text);
     checkingUsage.current = usage;
-    setActivity(usage ? "Checking Codex limits through Hermes…" : cloud ? "Hermes is contacting " + cloud.model + "…" : "Hermes is preparing the local agent turn…");
+    setActivity(usage ? "Checking Codex limits through Hermes…" : cloud ? "Preparing your request…" : "Hermes is preparing the local agent turn…");
     event("SEND");
     const id = crypto.randomUUID();
     response.current = "";
@@ -583,9 +583,15 @@ export default function App() {
               sessionStorage.setItem("jarvis.memory_epoch", String(item.epoch));
             }
           }
+          if (item.type === "state" && item.label) setActivity(item.label);
           if (item.type === "tool") {
             event("TOOL");
             setActivity(item.label || "Running a reviewed tool…");
+          }
+          if (item.type === "preview" && cloud && item.text) {
+            // Provisional text must never enter speech, copy/replay or history.
+            setActivity("");
+            setMessages(previous => previous.map(m => m.id === id ? {...m, preview: item.text} : m));
           }
           if (item.type === "delta" && item.text) {
             event("TOKEN");
@@ -593,10 +599,16 @@ export default function App() {
             response.current += item.text;
             const current = response.current;
             setMessages((previous) =>
-              previous.map((m) => (m.id === id ? { ...m, text: current } : m)),
+              previous.map((m) => (m.id === id ? { ...m, text: current, preview: undefined } : m)),
             );
           }
+          if (item.type === "map_open") {
+            setMapLocating(false); setMapOpen(true); setInformationOpen(false);
+          }
+          if (item.type === "map_error") setError(item.message || "Map lookup failed.");
           if (item.type === "map_locating") {
+            event("TOOL");
+            setActivity("Locating the place on the map…");
             setMapLocating(true); setMapReceipt(null); setMapOpen(true); setInformationOpen(false);
           }
           if (item.type === "map" && item.receipt) {
@@ -628,6 +640,7 @@ export default function App() {
             ? {
                 ...m,
                 failed: true,
+                preview: undefined,
                 text:
                   m.text ||
                   (usage ? "Codex usage unavailable." : "No completed assistant response. Start a new conversation before retrying."),
@@ -1134,7 +1147,7 @@ export default function App() {
         <InformationPanel receipt={informationReceipt} changed={setInformationReceipt} close={() => setInformationOpen(false)} />
       </Suspense> : null}
       {mapOpen ? <Suspense fallback={<div className="startup-prompt">Loading map…</div>}>
-        <MapPanel failure={error} locating={mapLocating} receipt={mapReceipt} changed={setMapReceipt} reduced={preferences.reducedMotion} close={() => setMapOpen(false)} />
+        <MapPanel failure={error} locating={mapLocating} receipt={mapReceipt} changed={receipt => { setMapReceipt(receipt); setError(""); }} reduced={preferences.reducedMotion} close={() => { if (mapLocating) cancel(); setMapOpen(false); }} />
       </Suspense> : null}
       {immersive ? <>
         <div className="immersive-caption" aria-live="polite">

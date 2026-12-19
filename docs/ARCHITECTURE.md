@@ -68,10 +68,20 @@ windows, percentages and timestamps return to the UI. The browser formats
 reset times in the configured timezone and keeps this exchange out of model
 history.
 
-The worker returns one completed answer over the existing event protocol.
-Heartbeats keep the browser connected. Cancelling terminates the local worker.
+Loading a cloud catalog or completing a reply starts one disposable process
+that imports Hermes and waits up to 60 seconds for a request. The backend
+checks the provider and runtime before using it once. It can also start cold.
+The worker forwards native text deltas over a bounded JSON-lines pipe.
+The browser displays provisional previews. Only the final validated answer
+enters conversation history, copy, replay and speech. Heartbeats keep the
+browser connected. Cancelling terminates the active worker.
 Transcription, speech and visualization use the existing local pipeline. Cloud
 turns do not use the desktop plugin or local answer-mode controls.
+
+Direct user requests to open the map emit a panel event. For cloud chat,
+recognized place and route commands go through the existing map service
+before inference. The browser uses the returned receipt to retrieve geometry.
+These commands leave the cloud conversation history unchanged.
 
 ## Internet information
 

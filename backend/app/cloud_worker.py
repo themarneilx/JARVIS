@@ -79,7 +79,7 @@ def instructions(profile):
             'No tools, live device, file, web or memory write access. Never claim a save or action.')
 
 
-def reply(provider, key, model, text, history, profile=None):
+def reply(provider, key, model, text, history, profile=None, stream=None):
     from hermes_cli.runtime_provider import resolve_runtime_provider
     from run_agent import AIAgent
 
@@ -90,6 +90,7 @@ def reply(provider, key, model, text, history, profile=None):
         raise ValueError
     agent = AIAgent(
         model=model, provider=provider, base_url=base, api_key=key, api_mode=runtime['api_mode'],
+        stream_delta_callback=stream,
         enabled_toolsets=['no_mcp'], skip_context_files=True, skip_memory=True,
         skip_background_review=True, save_trajectories=False, quiet_mode=True,
         fallback_model={}, max_iterations=2, max_tokens=1536, run_budget_seconds=95,
@@ -111,11 +112,21 @@ def main():
     # Keep native library output, exceptions and provider diagnostics off the JSON pipe.
     with os.fdopen(os.dup(1), 'w') as output:
         os.dup2(2, 1)
+        # A blank one-use process may import Hermes before a user types.
+        if sys.argv[1:] == ['reply']:
+            import hermes_cli.runtime_provider
+            import run_agent
         data = json.load(sys.stdin)
         operation = data.pop('operation')
         if operation == 'reply':
             Path('SOUL.md').write_text('You are Jarvis.' if data.get('profile') else IDENTITY)
-        result = {'credential': credential, 'catalog': catalog, 'reply': reply, 'usage': usage}[operation](**data)
+            def delta(text):
+                if isinstance(text, str) and text:
+                    print(json.dumps({'text': text}), file=output, flush=True)
+            answer = reply(**data, stream=delta)
+            print(json.dumps({'answer': answer}), file=output, flush=True)
+            return
+        result = {'credential': credential, 'catalog': catalog, 'usage': usage}[operation](**data)
         json.dump(result, output)
 
 

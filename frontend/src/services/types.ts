@@ -63,6 +63,7 @@ export interface Status {
   approved_services: string[];
 }
 export interface Message {
+  preview?: string;
   id: string;
   role: "user" | "assistant";
   text: string;

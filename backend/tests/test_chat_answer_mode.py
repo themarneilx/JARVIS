@@ -74,6 +74,9 @@ async def test_local_mode_denies_plugin_egress_and_web_needs_browser_consent(tmp
         headers = {'Origin': origin, 'X-CSRF-Token': login.json()['csrf']}
         async def turn(mode, text='Who is the current CEO of Apple?'):
             return await client.post('/api/chat', json={'text': text, 'answer_mode': mode}, headers=headers)
+        assert (await turn('local', 'Open the map')).status_code == 403
+        panel = await turn('auto', 'Open the map')
+        assert 'map_open' in panel.text and 'session_id' not in panel.text
         assert (await turn('web')).status_code == 403
         assert (await client.post('/api/information/settings', json={'enabled': True}, headers=headers)).status_code == 200
         assert (await turn('local', 'What is the weather today?')).status_code == 403

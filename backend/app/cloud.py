@@ -3,20 +3,18 @@ import asyncio
 import hashlib
 import json
 import re
-import tempfile
+from contextlib import aclosing, suppress
 import uuid
-from pathlib import Path
 from typing import Literal
 
-import anyio
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from .config import ROOT
+from .cloud_process import FAILURE, ReplySlot, reply_frames, worker
 from .cloud_profile import ProfileChoice, preview, reviewed_profile
 from .memory import redact
-from .provider_accounts import account_home, saved_accounts
-from .runtime import discover_runtime
+from .map_chat import cloud_map_request
+from .provider_accounts import saved_accounts
 from .streaming import ClosingStreamingResponse, with_heartbeat
 
 
@@ -53,38 +51,14 @@ def recent_history(messages):
     return history
 
 
-async def worker(settings, operation, provider, **args):
-    runtime = discover_runtime(ROOT, environ={'HERMES_SOURCE': settings.hermes_source,
-                                             'HERMES_PYTHON': settings.hermes_python})
-    if (runtime.source / '.env').exists():
-        raise HTTPException(409, 'Cloud chat requires a Hermes source checkout without a shared .env.')
-    with tempfile.TemporaryDirectory(prefix='jarvis-chat-') as temp:
-        home = account_home(settings.state_dir, provider).resolve() if operation == 'credential' else Path(temp)
-        pythonpath = str(runtime.source)
-        if provider == 'anthropic':
-            pythonpath += ':' + str(ROOT / '.runtime/cloud-sdk')
-        env = dict(HOME=str(home), HERMES_HOME=str(home), PYTHONPATH=pythonpath,
-                   PATH='/usr/bin:/bin', PYTHONNOUSERSITE='1', HERMES_DISABLE_LAZY_INSTALLS='1',
-                   DO_NOT_TRACK='1', HF_HUB_DISABLE_TELEMETRY='1')
-        proc = await asyncio.create_subprocess_exec(
-            str(runtime.python), str(ROOT / 'backend/app/cloud_worker.py'), cwd=temp, env=env,
-            stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
-        try:
-            payload = json.dumps(dict(operation=operation, provider=provider, **args)).encode()
-            out, _ = await asyncio.wait_for(proc.communicate(payload), 115 if operation == 'reply' else 35)
-            if proc.returncode or len(out) > 1024 * 1024:
-                raise ValueError
-            return json.loads(out)
-        except (TimeoutError, ValueError, OSError):
-            raise HTTPException(502, 'Hermes could not complete the provider request. Check credentials, model access and quota.') from None
-        finally:
-            if proc.returncode is None:
-                with anyio.CancelScope(shield=True):
-                    proc.kill()
-                    await proc.wait()
+def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy, memory, maps):
+    slot = ReplySlot(settings)
 
+    async def warm(provider):
+        # Warming is optional. A failed warm-up can be retried on demand.
+        with suppress(OSError, ValueError, HTTPException):
+            await slot.prepare(provider)
 
-def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy, memory):
     def browser(request):
         if not local_maintenance(request):
             raise HTTPException(403, 'Cloud chat is available only on the Jarvis PC.')
@@ -108,6 +82,8 @@ def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active
             rows = await worker(settings, 'catalog', body.provider, key=auth['key'])
             models = chat_models(body.provider, rows)
             session.setdefault('catalogs', {})[body.provider] = (auth['account'], models)
+            if models:
+                await warm(body.provider)
             return {'models': models}
 
     @app.post('/api/cloud/codex-usage')
@@ -170,26 +146,61 @@ def register_cloud(app, settings, sessions, local_maintenance, chat_lock, active
             yield event(type='session', session_id=identifier)
             yield event(type='state', state='thinking')
             try:
+                location = cloud_map_request(body.text)
+                if location:
+                    # Only a direct user command may drive the local map. Neither the
+                    # location nor the returned summary belongs in provider history.
+                    if location == 'open':
+                        yield event(type='map_open')
+                        summary = 'Map opened.'
+                    else:
+                        yield event(type='map_locating')
+                        try:
+                            result = await maps.lookup(location)
+                            yield event(type='map', receipt=result['map_receipt'])
+                            summary = result['verified_summary']
+                        except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+                            summary = str(exc) if type(exc) is ValueError else 'The map provider returned an invalid result.'
+                            yield event(type='map_error', message=summary)
+                    session['cloud'] = (identifier, target, history)
+                    yield event(type='delta', text=summary)
+                    yield event(type='done')
+                    return
                 auth = await account(body.provider)
                 if auth['account'] != target[2]:
                     raise HTTPException(409, 'The account changed. Reload models and start a new conversation.')
                 context = {}
                 if body.profile:
                     context['profile'], epoch = await reviewed_profile(session, target[:3], memory, body.profile)
-                answer = await worker(settings, 'reply', body.provider, key=auth['key'],
-                                      model=body.model, text=body.text, history=history, **context)
-                if body.profile and epoch != memory.epoch:
-                    session.pop('cloud', None)
-                    raise HTTPException(409, 'Memory changed during this reply. Review the profile again.')
-                answer = redact(answer)
+                yield event(type='state', state='thinking', label='Waiting for ' + body.model + '…')
+                def check_profile():
+                    if body.profile and epoch != memory.epoch:
+                        session.pop('cloud', None)
+                        raise HTTPException(409, 'Memory changed during this reply. Review the profile again.')
+
+                async with slot.take(body.provider) as proc:
+                    check_profile()
+                    frames = reply_frames(proc, body.provider, key=auth['key'], model=body.model,
+                                          text=body.text, history=history, **context)
+                    async with asyncio.timeout(115), aclosing(frames):
+                        async for kind, text in frames:
+                            if kind == 'preview':
+                                check_profile()
+                                yield event(type='preview', text=text)
+                            else:
+                                answer = text
+                check_profile()
                 session['cloud'] = (identifier, target, recent_history(history + [
                     {'role': 'user', 'content': body.text}, {'role': 'assistant', 'content': answer}]))
                 yield event(type='delta', text=answer)
+                await warm(body.provider)
                 yield event(type='done')
             except HTTPException as exc:
                 yield event(type='error', message=exc.detail)
             except (OSError, ValueError, KeyError):
-                yield event(type='error', message='Check your Hermes installation and provider account.')
+                yield event(type='error', message=FAILURE)
 
         return ClosingStreamingResponse(with_heartbeat(events(), cancel=state['cancel']), release,
                                         media_type='text/event-stream', headers={'X-Accel-Buffering':'no'})
+
+    return slot

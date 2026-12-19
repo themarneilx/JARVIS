@@ -178,6 +178,16 @@ previously sent requests from a provider. Cloud chat includes automatic
 voice transcript submission until switching back, reloading or locking.
 Provider retention and billing apply independently of local cleanup.
 
+The prepared interpreter starts without account credentials, prompts or
+profile data and serves one turn at most. The backend filters provisional
+text before display and checks the complete answer before retaining it.
+
+Only direct user input can trigger the cloud chat map shortcut. Recognized
+requests skip inference and stay out of provider history. Internet lookup
+permission still applies to geocoding, routing and map tiles. Place names
+can reach OpenStreetMap and route coordinates can reach OSRM. Model output
+cannot issue a map command or grant access to other tools.
+
 Codex usage is a separate authenticated, CSRF-protected loopback POST. The
 provider and endpoint are fixed. No model can invoke it as a tool. It has
 no credit redemption or account modification operation.

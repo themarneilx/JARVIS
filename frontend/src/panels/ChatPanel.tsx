@@ -125,7 +125,7 @@ export function ChatPanel({
                 })}
               </time>
             </div>
-            <Markdown
+            {m.preview ? <p aria-busy="true">{m.preview}</p> : <Markdown
               skipHtml
               components={{
                 img: () => null,
@@ -135,7 +135,7 @@ export function ChatPanel({
               }}
             >
               {m.text}
-            </Markdown>
+            </Markdown>}
             {m.role === "assistant" && m.text ? (
               <div className="message-actions">
                 <button
@@ -198,7 +198,7 @@ export function ChatPanel({
         />
         <div className="composer-foot">
           <div className="composer-options">
-            {cloud ? <span>Cloud · {cloud.profile ? "Profile shared" : "Tools off"}</span> : <>
+            {cloud ? <span>Cloud · {cloud.profile ? "Profile shared" : "Maps by request"}</span> : <>
             <div className="composer-mode" role="group" aria-label="Answer mode" aria-describedby="answer-mode-help">
               {answerModes.map(([value, label]) => (
                 <button key={value} type="button" aria-pressed={answerMode === value}

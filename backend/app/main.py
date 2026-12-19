@@ -34,6 +34,7 @@ from .streaming import with_heartbeat, ClosingStreamingResponse
 from .models import ModelManager, ModelError
 from .information import Information,Lookup,OnlineSettings
 from .maps import Maps,MapSelection
+from .map_chat import opens_map
 from .home_files import HomeFiles
 from .desktop_apps import DesktopApps
 from .terminal import DesktopAccess
@@ -285,6 +286,7 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
         await shortcut_runner.close()
         await tts.close(cleanup=True)
         await stt.close()
+        await cloud_slot.close()
         await agent.close()
         await models.close()
         await information.close()
@@ -406,7 +408,7 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
     def local_maintenance(request: Request):
         return not settings.lan_mode and request.client is not None and request.client.host in ('127.0.0.1', '::1')
 
-    register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy, memory)
+    cloud_slot = register_cloud(app, settings, sessions, local_maintenance, chat_lock, active, shortcut_audio_busy, memory, maps)
 
     @app.get('/api/accounts')
     async def accounts(request: Request):
@@ -582,8 +584,9 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
     @app.post('/api/chat')
     async def chat(body:Chat,request:Request):
         if not body.text.strip(): raise HTTPException(400,'Message is empty')
-        online = chat_online_kinds(body.text, body.answer_mode)
-        if body.answer_mode == 'local' and chat_online_kinds(body.text) - {'time', 'location'}:
+        panel_only = opens_map(body.text)
+        online = {'map'} if panel_only else chat_online_kinds(body.text, body.answer_mode)
+        if body.answer_mode == 'local' and (panel_only or chat_online_kinds(body.text) - {'time', 'location'}):
             raise HTTPException(403, 'This question needs internet data. Choose Auto or Web to look it up.')
         if body.answer_mode == 'web' and online - {'time', 'location'} and not information.config.enabled:
             raise HTTPException(403, 'Enable internet lookups in Settings → Location & internet to use Web mode.')
@@ -604,7 +607,7 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
                         raise HTTPException(409,'Conversation is unknown, retired, or predates a memory change. Start a new conversation.')
                     if online-{'time','location'} and db.execute('SELECT 1 FROM private_sessions WHERE id=?',(identifier,)).fetchone():
                         raise HTTPException(403,'Internet lookup is paused for this conversation because it contains home-file data. Start a new conversation before online searches.')
-                else:
+                elif not panel_only:
                     db.execute('INSERT INTO sessions(id,epoch) VALUES (?,?)',(identifier,generation))
         except BaseException:
             chat_lock.release()
@@ -631,6 +634,13 @@ def create_app(settings=None, hermes=None, memory_bridge=None):
             active[identifier]=state
             def encode(item): return 'data: '+json.dumps(item)+'\n\n'
             try:
+                if panel_only:
+                    # UI navigation doesn't create a native model conversation.
+                    yield encode({'type':'map_open'})
+                    yield encode({'type':'delta','text':'Map opened.'})
+                    finished=True
+                    yield encode({'type':'done'})
+                    return
                 yield encode({'type':'session','session_id':identifier,'epoch':generation})
                 yield encode({'type':'state','state':'thinking'})
                 if online & {'map','directions'}:yield encode({'type':'map_locating'})
